@@ -61,3 +61,14 @@ def test_find_a_function_the_test_does_not_call(task_server):
     assert report["current"] == ["taskboard/store.py:TaskStore.mark_done"]
     assert report["test"] != "tests/test_app.py::test_add_task_shows_on_the_list"
     assert "isn't called in" in report["note"]
+
+
+def test_main_path_is_bold(task_server):
+    """The main path is the calls that hand work from one file to another: the route Flask calls, the view, then the
+    form reader, the store and the page renderer. Helpers called inside the same file (tidying the title, escaping
+    HTML) are drawn light, so the path from form to page stands out."""
+    report = page_check(task_server, "flow", ADD_TASK, "0")
+    main = {key.split(":")[1] for key in report["main"]}
+    assert {"create", "create_task", "read_task_form", "TaskStore.add", "TaskStore.in_order", "render_page"} <= main
+    assert not main & {"store_and_today", "clean_title", "parse_due", "parse_priority", "render_task", "due_label", "escape"}
+    assert report["mainArrows"] >= 6
