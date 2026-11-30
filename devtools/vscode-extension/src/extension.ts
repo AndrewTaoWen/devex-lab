@@ -25,6 +25,13 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("repomap.showFlow", () => panel.show()),
     vscode.commands.registerCommand("repomap.reload", () => panel.reload()),
   );
+  // the panel follows the cursor to the function it is in (setting repomap.followCursor), a moment after it stops
+  let pending: NodeJS.Timeout | undefined;
+  context.subscriptions.push(vscode.window.onDidChangeTextEditorSelection(event => {
+    if (!vscode.workspace.getConfiguration("repomap").get<boolean>("followCursor", true)) return;
+    if (pending) clearTimeout(pending);
+    pending = setTimeout(() => panel.follow(event.textEditor.document, event.selections[0].active.line), 250);
+  }));
   // a new recording (repomap record / graph update) reloads the panel
   const watcher = vscode.workspace.createFileSystemWatcher("**/.repomap/graph.db");
   watcher.onDidChange(() => panel.reload());

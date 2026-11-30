@@ -11,6 +11,7 @@
 //   host.rerender()   redraws the view (the page redraws its legend too)
 //   host.active()     false when the Flow view is hidden, so Play stops
 //   host.emptyNote    text shown when no test has a recorded call order
+//   host.open(key)    optional: double-clicking a box opens that function's code ("test" for the test itself)
 // Needs d3 on the page and the colour tokens that flow.css uses.
 (function () {
   "use strict";
@@ -184,7 +185,8 @@
       const ng = svg.append("g").selectAll("g").data([...nodes.values()]).join("g").attr("class", d => "fln" + (d.key === "test" ? " test" : ""))
         .attr("transform", d => `translate(${d.x},${d.y})`).attr("tabindex", d => d.key === "test" ? null : 0)
         .on("click", (e, d) => { if (d.key !== "test") { stop(); FL.step = d.first; host.rerender(); } })
-        .on("keydown", (e, d) => { if (d.key !== "test" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); stop(); FL.step = d.first; host.rerender(); } });
+        .on("keydown", (e, d) => { if (d.key !== "test" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); stop(); FL.step = d.first; host.rerender(); } })
+        .on("dblclick", (e, d) => { if (host.open) host.open(d.key); });
       ng.append("rect").attr("width", d => d.w).attr("height", d => d.h).attr("rx", 0);
       ng.append("text").attr("x", 10).attr("y", 16).text(d => d.label);
       ng.append("text").attr("class", "sub").attr("x", 10).attr("y", 30).text(d => clip(d.sub, Math.floor((d.w - 16) / 6)));
@@ -282,7 +284,9 @@
     return {draw, stop, find, reset, legend,
       // jump to a function's first call in the loaded test, or to the given step
       goTo(target) { stop(); if (typeof target === "number") FL.step = target; else if (FL.cache) { const k = FL.cache.steps.findIndex(st => st.unit === target); if (k >= 0) FL.step = k; } else FL.jumpTo = target; host.rerender(); },
-      get step() { return FL.step; }};
+      get step() { return FL.step; },
+      // the function of the call shown now, or null before a test is drawn
+      get current() { return FL.cache && FL.cache.steps.length ? FL.cache.steps[Math.min(FL.step, FL.cache.steps.length - 1)].unit : null; }};
   }
 
   window.RepomapFlow = {create, legend, flowSteps, flowLayout, splitItems, valueHtml,
