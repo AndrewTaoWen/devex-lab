@@ -1,12 +1,16 @@
-// In the editor itself: a lens over each recorded function ("3 tests run this · show flow") and, on its 'def' line,
-// a hover with the values its first recorded call took and gave back.
+// In the editor itself: a lens over each recorded function ("3 tests run this · show flow"), "run with values…" over
+// every function you can call on its own, and, on a recorded function's 'def' line, a hover with the values its
+// first recorded call took and gave back.
 import * as vscode from "vscode";
+import { Callable, callOutcome, callSpec, callTemplate, callablesIn } from "./calls";
+import { runCall } from "./cli";
 import { functionAt, relativePath } from "./follow";
 import { FlowPanel } from "./panel";
 import { hoverMarkdown, testsLensTitle } from "./values";
 
 export const SHOW_FUNCTION = "repomap.showFunction";
 export const PICK_TEST = "repomap.pickTest";
+export const CALL_WITH_VALUES = "repomap.callWithValues";
 
 export class RecordedLenses implements vscode.CodeLensProvider, vscode.HoverProvider {
   private readonly changed = new vscode.EventEmitter<void>();
@@ -30,6 +34,13 @@ export class RecordedLenses implements vscode.CodeLensProvider, vscode.HoverProv
     if (!vscode.workspace.getConfiguration("repomap").get<boolean>("codeLens", true)) return [];
     const { file, functions } = await this.functionsIn(document);
     const lenses: vscode.CodeLens[] = [];
+    if (file) {  // any top-level function or method can be called with values you choose, tested or not
+      for (const f of callablesIn(document.getText()).filter(f => !f.name.startsWith("test_"))) {  // not the tests themselves
+        const range = new vscode.Range(f.line, 0, f.line, 0);
+        lenses.push(new vscode.CodeLens(range, { title: "run with values…", command: CALL_WITH_VALUES, arguments: [file, f],
+          tooltip: "Call this function with values you type, and follow the call in the Flow panel" }));
+      }
+    }
     for (const f of functions) {
       if (f.path !== file) continue;
       const range = new vscode.Range(f.start - 1, 0, f.start - 1, 0);
@@ -57,4 +68,30 @@ export async function pickTest(panel: FlowPanel, key: string, tests: string[]): 
   const picked = await vscode.window.showQuickPick(tests.map(test => ({ label: test.split("::").slice(1).join("::"), description: test.split("::")[0], test })),
     { placeHolder: "Follow which test through this function? (fewest calls first)" });
   if (picked) await panel.showFunction(key, picked.test);
+}
+
+/** The lens "run with values…": edit the call (the last one you ran here, or one with the parameter names), let
+ *  'repomap call' trace it, and show it in the Flow panel. */
+export async function callWithValues(panel: FlowPanel, memory: vscode.Memento, root: string | undefined, file: string,
+                                     f: Callable): Promise<void> {
+  if (!root) return;
+  const remembered = `call:${file}:${f.className ?? ""}.${f.name}`;
+  const template = callTemplate(f);
+  const expression = await vscode.window.showInputBox({
+    title: `Run ${f.className ? f.className + "." : ""}${f.name} with values`,
+    prompt: "A Python expression. The module's names are in scope, plus its top package and date, datetime, timedelta.",
+    value: memory.get<string>(remembered, template),
+    valueSelection: [0, 0],
+  });
+  if (!expression?.trim()) return;
+  await memory.update(remembered, expression);
+  const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
+  try {
+    const call = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "repomap: tracing your call" },
+      () => runCall(command, root, callSpec(file, expression)));
+    await panel.showRun(call.name);
+    vscode.window.setStatusBarMessage(`repomap: ${expression.trim()} ${callOutcome(call.result)} (${call.steps} calls)`, 10000);
+  } catch (error) {
+    vscode.window.showWarningMessage(`repomap: ${(error as Error).message}`);
+  }
 }

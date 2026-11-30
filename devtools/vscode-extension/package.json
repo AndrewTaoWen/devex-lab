@@ -49,6 +49,11 @@
         "category": "Repomap"
       },
       {
+        "command": "repomap.callWithValues",
+        "title": "Run a function with values you choose",
+        "category": "Repomap"
+      },
+      {
         "command": "repomap.pickTest",
         "title": "Pick a test to follow through a function",
         "category": "Repomap"
@@ -75,7 +80,7 @@
         "repomap.codeLens": {
           "type": "boolean",
           "default": true,
-          "description": "Show '3 tests run this \u00b7 show flow' above each function a recorded test calls."
+          "description": "Show '3 tests run this \u00b7 show flow' above each function a recorded test calls, and 'run with values\u2026' above every function."
         }
       }
     },
@@ -87,6 +92,10 @@
         },
         {
           "command": "repomap.pickTest",
+          "when": "false"
+        },
+        {
+          "command": "repomap.callWithValues",
           "when": "false"
         }
       ]
