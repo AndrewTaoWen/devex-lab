@@ -31,7 +31,7 @@ def test_page_opens_on_flow_and_follows_receipt(server):
     arg, ret = report["onArrow"]
     assert arg.startswith("→ ") and "region=" in arg and ret.startswith("← ")
     assert report["counter"].startswith("call 8 of 17") and report["calls"] == 17
-    assert "receipt → total(" in report["step"]
+    assert report["step"].startswith("receipt → total") and "region" in report["step"]
 
 
 def test_add_task_flow_shows_the_form_reaching_the_parser(task_server):
@@ -39,6 +39,25 @@ def test_add_task_flow_shows_the_form_reaching_the_parser(task_server):
     the form as the user typed it. Import-time module code is left out of the boxes."""
     report = page_check(task_server, "flow", ADD_TASK, "5")
     assert report["current"] == ["taskboard/forms.py:read_task_form"]
-    assert "create_task → read_task_form(form=" in report["step"] and "'priority': 'high'" in report["step"]
+    assert report["step"].startswith("create_task → read_task_form") and "'priority': 'high'" in report["step"]
     assert not any("<module" in box for box in report["boxes"])
     assert report["arrows"] >= len(report["boxes"]) - 1
+
+
+def test_find_a_function_and_see_whole_values(task_server):
+    """Finding TaskStore.in_order in the test that orders the list lands on its first call. The panel lists every
+    task that went in and came back, one per line and uncut, so the order can be compared; the ▸ on its line opens
+    the same values in the list."""
+    report = page_check(task_server, "flowfind", "tests/test_app.py::test_list_puts_open_and_urgent_first", "TaskStore.in_order")
+    assert report["current"] == ["taskboard/store.py:TaskStore.in_order"]
+    assert report["expanded"] == "true" and "WENT IN" in report["opened"].upper()
+    assert all(not item.endswith("…") for items in report["panelItems"] for item in items)
+
+
+def test_find_a_function_the_test_does_not_call(task_server):
+    """Asking for a function the current test never calls switches to the shortest recorded test that calls it,
+    and says so."""
+    report = page_check(task_server, "flowfind", "tests/test_app.py::test_add_task_shows_on_the_list", "TaskStore.mark_done")
+    assert report["current"] == ["taskboard/store.py:TaskStore.mark_done"]
+    assert report["test"] != "tests/test_app.py::test_add_task_shows_on_the_list"
+    assert "isn't called in" in report["note"]
