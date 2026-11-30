@@ -11,7 +11,8 @@ Tables
   arrows(src, dst, kind, source, file)                    file = the file the arrow was read from (src's file)
   tests(test, outcome)
   covers(test, function, lines)                           lines = JSON list of line numbers that test ran there
-  test_runs(test, steps, truncated)                       call order per test, capped (see repomap_trace)
+  test_runs(test, steps, truncated, call_seq, teardown_seq)  call order per test, capped (see repomap_trace);
+                                                          rows before call_seq ran in setup, from teardown_seq on in teardown
   test_calls(test, seq, depth, parent_seq, function, args, ret, raised)
   files(file, hash)                                       what the static layer was built from
   meta(key, value)                                        commit, built time, package
@@ -39,7 +40,8 @@ CREATE TABLE IF NOT EXISTS tests(test TEXT PRIMARY KEY, outcome TEXT);
 CREATE TABLE IF NOT EXISTS covers(test TEXT NOT NULL, function TEXT NOT NULL, lines TEXT NOT NULL,
                                   PRIMARY KEY(test, function));
 CREATE INDEX IF NOT EXISTS covers_function ON covers(function);
-CREATE TABLE IF NOT EXISTS test_runs(test TEXT PRIMARY KEY, steps INT NOT NULL, truncated INT NOT NULL);
+CREATE TABLE IF NOT EXISTS test_runs(test TEXT PRIMARY KEY, steps INT NOT NULL, truncated INT NOT NULL,
+                                     call_seq INT, teardown_seq INT);
 CREATE TABLE IF NOT EXISTS test_calls(test TEXT NOT NULL, seq INT NOT NULL, depth INT NOT NULL, parent_seq INT,
                                       function TEXT NOT NULL, args TEXT, ret TEXT, raised TEXT,
                                       PRIMARY KEY(test, seq));
@@ -61,6 +63,10 @@ def connect(path=DB):
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path)
     db.executescript(SCHEMA)
+    have = {row[1] for row in db.execute("PRAGMA table_info(test_runs)")}
+    for column in ("call_seq", "teardown_seq"):  # graphs built before setup and teardown were told apart
+        if column not in have:
+            db.execute(f"ALTER TABLE test_runs ADD COLUMN {column} INT")
     return db
 
 
@@ -128,7 +134,8 @@ def put_runtime(db, memory, calls):
         rows += [(test, key, json.dumps(sorted(lines))) for key, lines in lines_by_function.items()]
     db.executemany("INSERT OR REPLACE INTO covers VALUES(?, ?, ?)", rows)
     for test, run in calls.items():
-        db.execute("INSERT OR REPLACE INTO test_runs VALUES(?, ?, ?)", (test, run["steps"], int(run["truncated"])))
+        db.execute("INSERT OR REPLACE INTO test_runs VALUES(?, ?, ?, ?, ?)",
+                   (test, run["steps"], int(run["truncated"]), run.get("call_seq"), run.get("teardown_seq")))
         db.executemany("INSERT OR REPLACE INTO test_calls VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
                        [(test, seq, depth, parent, function, json.dumps(args) if args is not None else None,
                          json.dumps(ret) if ret is not None else None, raised)

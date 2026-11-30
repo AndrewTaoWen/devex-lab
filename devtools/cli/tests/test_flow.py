@@ -72,3 +72,15 @@ def test_main_path_is_bold(task_server):
     assert {"create", "create_task", "read_task_form", "TaskStore.add", "TaskStore.in_order", "render_page"} <= main
     assert not main & {"store_and_today", "clean_title", "parse_due", "parse_priority", "render_task", "due_label", "escape"}
     assert report["mainArrows"] >= 6
+
+
+def test_setup_calls_get_their_own_colour(task_server):
+    """The app the fixture builds before the test body (create_app, the empty store) is setup: it gets its own
+    colour and is left off the main path, so the bold path starts where the test itself sends the request."""
+    report = page_check(task_server, "flow", ADD_TASK, "0")
+    setup = {key.split(":")[1] for key in report["setup"]}
+    main = {key.split(":")[1] for key in report["main"]}
+    assert {"create_app", "TaskStore.__init__"} <= setup
+    assert not setup & main
+    assert "create" in main and "create" not in setup
+    assert report["setupRows"] >= 2
