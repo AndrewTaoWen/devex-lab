@@ -1,5 +1,6 @@
 """The Flow view: one test's calls as boxes and arrows, stepping through them with the values on each arrow."""
 import subprocess, sys
+from pathlib import Path
 
 import pytest
 
@@ -84,3 +85,20 @@ def test_setup_calls_get_their_own_colour(task_server):
     assert not setup & main
     assert "create" in main and "create" not in setup
     assert report["setupRows"] >= 2
+
+
+def test_flow_looks_like_the_editor(task_server):
+    """The Flow view uses VS Code's look: square boxes, and the current call outlined in the debugger's yellow
+    (the --cur colour) rather than the old orange."""
+    report = page_check(task_server, "flow", ADD_TASK, "4")
+    assert report["corners"] == ["0"]
+    assert report["curStroke"] == report["curColour"]
+
+
+def test_page_uses_editor_fonts_and_both_themes():
+    """The page loads no web fonts (it uses the editor's own font stacks) and defines the yellow current-call colour
+    for the light and the dark theme."""
+    page = (Path(__file__).parent.parent / "src" / "repomap" / "ui.html").read_text()
+    assert "fonts.googleapis.com" not in page
+    assert "Menlo" in page and "Segoe UI" in page
+    assert page.count("--cur:") == 3  # light, dark by system setting, dark by choice
