@@ -29,9 +29,10 @@
 
   const FL_GAP = 250, FL_LABEL = 34;  // the gap between columns fits one arrow label of FL_LABEL characters
   const shortTest = t => clip((t || "").split("::").pop(), 30);
-  // a run started with 'repomap call' is named 'call::module:expression'; its first box is the call you typed
-  const isCall = t => (t || "").startsWith("call::");
-  const firstBox = t => isCall(t) ? {label: "your call", sub: clip(qual(t.slice(6)), 30)} : {label: "the test", sub: shortTest(t)};
+  // runs you start are named 'call::module:expression' ('repomap call') or 'run::command' ('repomap trace'); their
+  // first box is what you typed
+  const firstBox = t => (t || "").startsWith("call::") ? {label: "your call", sub: clip(qual(t.slice(6)), 30)}
+    : (t || "").startsWith("run::") ? {label: "your command", sub: clip(t.slice(5), 30)} : {label: "the test", sub: shortTest(t)};
   const flowArgs = args => Object.entries(args || {}).filter(([name]) => name !== "self" && name !== ".0")
     .map(([name, v]) => `${name}=${tidy(showVal(v))}`).join(", ");
 

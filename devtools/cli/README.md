@@ -35,6 +35,7 @@ repomap query gaps routing --public --limit 20  # also: query fn NAME, query cal
 repomap serve                                  # the map in your browser at http://localhost:8765
 repomap flow run TEST --json                   # one test's calls and values, for editors (also: flow tests, flow functions)
 repomap call "pkg.mod:func('x', 3)"            # trace one call with values you choose; follow it in the Flow view
+repomap trace -- python scripts/x.py ARGS      # trace a whole Python command or script the same way
 ```
 
 ```
@@ -268,6 +269,14 @@ are in scope, plus its top package and `date`, `datetime` and `timedelta`. It wo
 repo with no tests. Runs never count as tests: impact, test picking and metrics only see the suite, and `record` and
 `graph update` leave runs alone. Calling the same expression again replaces its run. Like `calls.json`, `runs.json`
 holds real values, so keep it local.
+
+### Whole commands: `repomap trace`
+
+`repomap trace -- CMD` does the same for a Python command: a script (`python scripts/plan_week.py "Buy milk" tomorrow`,
+or just `scripts/plan_week.py ...`), a module (`python -m pkg ...`) or an installed Python command such as `flask`. The
+command sees its own arguments in `sys.argv`; repomap prints its output and exit code and saves the run as
+`run::CMD`, shown in the Flow view as "your command". It keeps the first 2000 calls (`--steps N` to change that).
+Programs that aren't Python can't be traced.
 
 ## Files
 

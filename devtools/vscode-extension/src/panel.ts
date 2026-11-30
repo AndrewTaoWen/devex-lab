@@ -6,7 +6,8 @@ import * as vscode from "vscode";
 import { RecordedFunction, RecordedRun, runFlow } from "./cli";
 import { definitionLine, functionAt, relativePath, testLocation } from "./follow";
 
-const isCall = (test: string) => test.startsWith("call::");
+// runs you started ('repomap call', 'repomap trace') rather than tests
+const isCall = (test: string) => test.startsWith("call::") || test.startsWith("run::");
 import { makeNonce, panelHtml } from "./webview";
 
 type Message =
