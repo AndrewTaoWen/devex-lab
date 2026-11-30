@@ -44,6 +44,16 @@
         "category": "Repomap"
       },
       {
+        "command": "repomap.showFunction",
+        "title": "Show a function's first call in the Flow panel",
+        "category": "Repomap"
+      },
+      {
+        "command": "repomap.pickTest",
+        "title": "Pick a test to follow through a function",
+        "category": "Repomap"
+      },
+      {
         "command": "repomap.reload",
         "title": "Reload recorded tests",
         "category": "Repomap"
@@ -61,8 +71,25 @@
           "type": "boolean",
           "default": true,
           "description": "Show the function under the cursor in the Flow panel: its first call in the test shown, or in the shortest test that calls it."
+        },
+        "repomap.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show '3 tests run this \u00b7 show flow' above each function a recorded test calls."
         }
       }
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "repomap.showFunction",
+          "when": "false"
+        },
+        {
+          "command": "repomap.pickTest",
+          "when": "false"
+        }
+      ]
     }
   },
   "scripts": {

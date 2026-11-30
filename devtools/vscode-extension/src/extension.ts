@@ -3,6 +3,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
+import { PICK_TEST, RecordedLenses, SHOW_FUNCTION, pickTest } from "./editor";
 import { FlowPanel } from "./panel";
 
 /** The first workspace folder that has a recording (.repomap/graph.db), at its top or one level down. */
@@ -23,7 +24,16 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(FlowPanel.viewId, panel, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.commands.registerCommand("repomap.showFlow", () => panel.show()),
-    vscode.commands.registerCommand("repomap.reload", () => panel.reload()),
+    vscode.commands.registerCommand("repomap.reload", () => { panel.reload(); lenses.refresh(); }),
+  );
+  // lenses over recorded functions and values on hover, in Python files
+  const lenses = new RecordedLenses(panel, findRecording);
+  const python = { language: "python", scheme: "file" };
+  context.subscriptions.push(
+    vscode.languages.registerCodeLensProvider(python, lenses),
+    vscode.languages.registerHoverProvider(python, lenses),
+    vscode.commands.registerCommand(SHOW_FUNCTION, (key: string, test?: string) => panel.showFunction(key, test)),
+    vscode.commands.registerCommand(PICK_TEST, (key: string, tests: string[]) => pickTest(panel, key, tests)),
   );
   // the panel follows the cursor to the function it is in (setting repomap.followCursor), a moment after it stops
   let pending: NodeJS.Timeout | undefined;
@@ -34,8 +44,8 @@ export function activate(context: vscode.ExtensionContext): void {
   }));
   // a new recording (repomap record / graph update) reloads the panel
   const watcher = vscode.workspace.createFileSystemWatcher("**/.repomap/graph.db");
-  watcher.onDidChange(() => panel.reload());
-  watcher.onDidCreate(() => panel.reload());
+  watcher.onDidChange(() => { panel.reload(); lenses.refresh(); });
+  watcher.onDidCreate(() => { panel.reload(); lenses.refresh(); });
   context.subscriptions.push(watcher);
 }
 

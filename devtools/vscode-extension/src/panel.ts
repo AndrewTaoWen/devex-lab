@@ -3,7 +3,7 @@
 // lead each other: the cursor's function is shown in the panel, and double-clicking a box opens its code.
 import * as path from "path";
 import * as vscode from "vscode";
-import { RecordedFunction, runFlow } from "./cli";
+import { RecordedFunction, RecordedRun, runFlow } from "./cli";
 import { definitionLine, functionAt, relativePath, testLocation } from "./follow";
 import { makeNonce, panelHtml } from "./webview";
 
@@ -16,6 +16,7 @@ export class FlowPanel implements vscode.WebviewViewProvider {
   static readonly viewId = "repomap.flow";
   private view?: vscode.WebviewView;
   private functions?: Promise<RecordedFunction[]>;
+  private runs = new Map<string, Promise<RecordedRun>>();
   private following?: string;
 
   constructor(private readonly extensionUri: vscode.Uri, private readonly root: () => string | undefined) {}
@@ -35,6 +36,7 @@ export class FlowPanel implements vscode.WebviewViewProvider {
   /** Re-read the recording, e.g. after 'repomap record' or 'repomap graph update' changed .repomap/graph.db. */
   reload(): void {
     this.functions = undefined;
+    this.runs.clear();
     this.following = undefined;
     this.view?.webview.postMessage({ type: "reload" });
   }
@@ -57,7 +59,32 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     this.view.webview.postMessage({ type: "goTo", key: found.key, tests: found.tests });
   }
 
-  private recordedFunctions(root: string): Promise<RecordedFunction[]> {
+  /** Open the panel at a function's first call in the given test (from a lens or a hover link). */
+  async showFunction(key: string, test?: string): Promise<void> {
+    await this.show();
+    const root = this.root();
+    if (!root) return;
+    const found = (await this.recordedFunctions(root).catch(() => [])).find(f => f.key === key);
+    const tests = test ? [test] : found ? found.tests : [];
+    this.following = key;
+    // a panel opened just now loads its page first; it asks for the tests, then takes this
+    setTimeout(() => this.view?.webview.postMessage({ type: "goTo", key, tests, switchTest: Boolean(test) }), this.view ? 0 : 500);
+  }
+
+  /** One test's recorded calls, read once per recording. */
+  recordedRun(test: string): Promise<RecordedRun> | undefined {
+    const root = this.root();
+    if (!root) return undefined;
+    const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
+    if (!this.runs.has(test)) {
+      const run = runFlow<RecordedRun>(command, root, "run", test);
+      run.catch(() => this.runs.delete(test));
+      this.runs.set(test, run);
+    }
+    return this.runs.get(test);
+  }
+
+  recordedFunctions(root: string): Promise<RecordedFunction[]> {
     const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
     this.functions ??= runFlow<RecordedFunction[]>(command, root, "functions");
     this.functions.catch(() => { this.functions = undefined; });  // try again next time
