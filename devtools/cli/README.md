@@ -34,6 +34,7 @@ repomap status
 repomap query gaps routing --public --limit 20  # also: query fn NAME, query callers NAME, query tests FILE:LINE
 repomap serve                                  # the map in your browser at http://localhost:8765
 repomap flow run TEST --json                   # one test's calls and values, for editors (also: flow tests, flow functions)
+repomap call "pkg.mod:func('x', 3)"            # trace one call with values you choose; follow it in the Flow view
 ```
 
 ```
@@ -250,6 +251,23 @@ repomap flow tests                 # every recorded test and how many calls it m
 repomap flow run TEST              # one test's calls in order, with values and where the test body starts
 repomap flow functions             # each recorded function's file and lines, and the tests that call it (fewest calls first)
 ```
+
+## Your own calls: `repomap call`
+
+To follow a function with values no test uses, call it yourself. repomap traces the call the way it traces a test and
+saves it in `.repomap/runs.json`; the Flow view lists it first, as "your call":
+
+```
+repomap call "taskboard.forms:parse_due('next week', date(2026, 11, 25))"
+# parse_due('next week', date(2026, 11, 25)) raised FormError: 'next week' is not a date. ...
+repomap call "taskboard.views:create_task(taskboard.store.TaskStore(), {'title': 'Buy milk'}, date.today())"
+```
+
+Before the `:` is the module (or its file, `taskboard/forms.py`); after it, any Python expression. The module's names
+are in scope, plus its top package and `date`, `datetime` and `timedelta`. It works before `repomap record` and in a
+repo with no tests. Runs never count as tests: impact, test picking and metrics only see the suite, and `record` and
+`graph update` leave runs alone. Calling the same expression again replaces its run. Like `calls.json`, `runs.json`
+holds real values, so keep it local.
 
 ## Files
 

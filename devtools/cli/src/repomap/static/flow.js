@@ -29,6 +29,9 @@
 
   const FL_GAP = 250, FL_LABEL = 34;  // the gap between columns fits one arrow label of FL_LABEL characters
   const shortTest = t => clip((t || "").split("::").pop(), 30);
+  // a run started with 'repomap call' is named 'call::module:expression'; its first box is the call you typed
+  const isCall = t => (t || "").startsWith("call::");
+  const firstBox = t => isCall(t) ? {label: "your call", sub: clip(qual(t.slice(6)), 30)} : {label: "the test", sub: shortTest(t)};
   const flowArgs = args => Object.entries(args || {}).filter(([name]) => name !== "self" && name !== ".0")
     .map(([name, v]) => `${name}=${tidy(showVal(v))}`).join(", ");
 
@@ -58,7 +61,7 @@
 
   function flowLayout(steps, test) {
     const depth = [], nodes = new Map(), edges = new Map();
-    nodes.set("test", {key: "test", col: 0, row: 0, label: "the test", sub: shortTest(test)});
+    nodes.set("test", {key: "test", col: 0, row: 0, ...firstBox(test)});
     steps.forEach((st, k) => {
       depth[k] = st.parent === null ? 1 : depth[st.parent] + 1;
       if (!nodes.has(st.unit)) nodes.set(st.unit, {key: st.unit, col: depth[k], first: k, label: short(st.unit).split(".").slice(-2).join("."), sub: file(st.unit), main: false, setup: true});
@@ -218,7 +221,7 @@
       const node = FL.cache.nodes.get(cur.unit), box = el.box;
       if (node.x + node.w > box.scrollLeft + box.clientWidth - 20 || node.x < box.scrollLeft)
         box.scrollTo({left: Math.max(0, node.x - box.clientWidth / 2 + node.w / 2), behavior: reduceMotion ? "auto" : "smooth"});
-      const caller = cur.parent === null ? "the test" : FL.cache.nodes.get(steps[cur.parent].unit).label;
+      const caller = cur.parent === null ? FL.cache.nodes.get("test").label : FL.cache.nodes.get(steps[cur.parent].unit).label;
       const args = Object.entries(cur.r.args || {}).filter(([name]) => name !== ".0")
         .map(([name, v]) => `<div class="fv"><span class="fk">${esc(name)}</span>${valueHtml(v)}</div>`).join("");
       el.step.innerHTML = `<div class="call">${esc(caller)} → <b>${esc(FL.cache.nodes.get(cur.unit).label)}</b></div>
