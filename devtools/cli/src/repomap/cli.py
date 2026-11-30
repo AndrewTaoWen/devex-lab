@@ -812,11 +812,18 @@ def ui_replay_all():
 
 
 D3_TAG = '<script src="/static/d3.min.js"></script>'
+FLOW_JS_TAG = '<script src="/static/flow.js"></script>'
+FLOW_CSS_TAG = '<link rel="stylesheet" href="/static/flow.css">'
+STATIC_TYPES = {"d3.min.js": "text/javascript; charset=utf-8", "flow.js": "text/javascript; charset=utf-8",
+                "flow.css": "text/css; charset=utf-8"}
 
 
 def page_with(data, changes):
+    """The page as one file: scripts and styles inlined, the data embedded, so it opens offline."""
     page = (HERE / "ui.html").read_text()
     page = page.replace(D3_TAG, "<script>" + (HERE / "static/d3.min.js").read_text() + "</script>")
+    page = page.replace(FLOW_JS_TAG, "<script>" + (HERE / "static/flow.js").read_text() + "</script>")
+    page = page.replace(FLOW_CSS_TAG, "<style>" + (HERE / "static/flow.css").read_text() + "</style>")
     blob = json.dumps({"data": data, "changes": changes}, separators=(",", ":")).replace("</", "<\\/")
     return page.replace('<script id="embedded" type="application/json"></script>',
                         f'<script id="embedded" type="application/json">{blob}</script>')
@@ -849,8 +856,9 @@ def serve(a):
                     body, kind = (HERE / "ui.html").read_bytes(), "text/html; charset=utf-8"
                 elif path == "/api/data":
                     body, kind = current()["data"], "application/json"
-                elif path == "/static/d3.min.js":
-                    body, kind = (HERE / "static/d3.min.js").read_bytes(), "text/javascript; charset=utf-8"
+                elif path.startswith("/static/") and path[len("/static/"):] in STATIC_TYPES:
+                    name = path[len("/static/"):]
+                    body, kind = (HERE / "static" / name).read_bytes(), STATIC_TYPES[name]
                 elif path == "/api/readable":
                     since = parse_qs(urlparse(self.path).query).get("since", ["12 months ago"])[0]
                     body = json.dumps(ui_readable(None if since == "all" else since)).encode()
