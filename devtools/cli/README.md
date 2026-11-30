@@ -33,6 +33,7 @@ repomap refresh                                # after a change: re-trace only t
 repomap status
 repomap query gaps routing --public --limit 20  # also: query fn NAME, query callers NAME, query tests FILE:LINE
 repomap serve                                  # the map in your browser at http://localhost:8765
+repomap flow run TEST --json                   # one test's calls and values, for editors (also: flow tests, flow functions)
 ```
 
 ```
@@ -241,6 +242,14 @@ Whether these views actually help a newcomer is the [five-question check](werkze
 - `--steps N` keeps at most N rows per test (default 500; `test_runs.truncated` marks tests that hit it). `--steps 0` turns call order off.
 - `--no-values` keeps the order but no values; `--repr-len N` sets how much of each value is kept (default 300 characters; lists, dicts and tuples keep up to 20 items). `self`/`cls` keep only their type.
 - **Values come from your tests, so they can include secrets from fixtures (tokens, passwords, keys).** `.repomap/` is local data: keep it out of git and don't upload it. Use `--no-values` on suites with real credentials.
+
+`repomap flow` prints the same data for editors (the VS Code extension runs it on demand; nothing stays running). Add `--json` for machine-readable output:
+
+```
+repomap flow tests                 # every recorded test and how many calls it made
+repomap flow run TEST              # one test's calls in order, with values and where the test body starts
+repomap flow functions             # each recorded function's file and lines, and the tests that call it (fewest calls first)
+```
 
 ## Files
 
