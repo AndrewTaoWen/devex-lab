@@ -109,7 +109,7 @@ def trace(m, test_args, out):
                                                         os.environ.get("PYTHONPATH", "")]),
            "REPOMAP_ROOT": m["package"], "REPOMAP_OUT": str(out), "REPOMAP_EDGES": "1",
            "REPOMAP_STEPS": str(opts.get("steps", 500)), "REPOMAP_VALUES": "1" if opts.get("values", True) else "0",
-           "REPOMAP_REPR": str(opts.get("repr_len", 80))}
+           "REPOMAP_REPR": str(opts.get("repr_len", 300))}
     cmd = [m["python"], "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:randomly", "-o", "addopts=",
            "-p", "repomap_trace", *test_args]
     p = subprocess.run(cmd, env=env, capture_output=True, text=True)
@@ -177,7 +177,7 @@ def save_calls(calls):
 def record(a):
     m = dict(package=a.package.rstrip("/"), tests=a.tests, python=a.python, commit=worktree_snapshot(),
              trace_opts=dict(steps=getattr(a, "steps", 500), values=not getattr(a, "no_values", False),
-                             repr_len=getattr(a, "repr_len", 80)))
+                             repr_len=getattr(a, "repr_len", 300)))
     t0 = time.time()
     with tempfile.TemporaryDirectory() as td:
         raw = trace(m, [a.tests], Path(td) / "map.json")
@@ -567,7 +567,7 @@ def graph_update(args):
         opts = memory.get("trace_opts", {})
         record(argparse.Namespace(package=memory["package"], tests=memory["tests"], python=memory["python"], quiet=True,
                                   steps=opts.get("steps", 500), no_values=not opts.get("values", True),
-                                  repr_len=opts.get("repr_len", 80)))
+                                  repr_len=opts.get("repr_len", 300)))
         did = "full re-trace (" + "; ".join(plan["reasons"]) + ")"
     elif stale:
         refreshed = refresh(argparse.Namespace(diff=None, by_file=False, quiet=True))
@@ -903,7 +903,7 @@ def main():
     r.add_argument("--steps", type=int, default=500,
                    help="call-order rows kept per test in .repomap/calls.json (0 = don't record call order)")
     r.add_argument("--no-values", action="store_true", help="don't store argument and return values per call")
-    r.add_argument("--repr-len", type=int, default=80, help="characters kept of each stored value (default 80)")
+    r.add_argument("--repr-len", type=int, default=300, help="characters kept of each stored value (default 300)")
     r.add_argument("--json", action="store_true")
     i = sub.add_parser("impact")
     i.add_argument("targets", nargs="*")

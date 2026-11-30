@@ -240,10 +240,23 @@ svg.fade .ge.hl { stroke-opacity: .95; }
 .fle.cur text.arg { fill: var(--accent); }
 .fle.cur text.err { fill: var(--chg); }
 .flsteps { position: relative; margin: 0; padding: 6px 0; list-style: none; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); max-height: 260px; overflow: auto; }
-.flsteps li { display: grid; grid-template-columns: 2.6em 1fr; gap: 6px; padding: 2px 10px; font: 12px var(--mono); cursor: pointer; white-space: nowrap; }
+.flsteps li { display: grid; grid-template-columns: 1.4em 2.2em 1fr; gap: 4px; padding: 2px 10px; font: 12px var(--mono); cursor: pointer; white-space: nowrap; }
 .flsteps li:hover { background: var(--bg); }
 .flsteps li.on { background: var(--chg-soft); box-shadow: inset 3px 0 0 var(--chg); }
 .flsteps .i { color: var(--muted); text-align: right; }
+.flx { border: 0; background: none; padding: 0; font: 12px var(--mono); color: var(--muted); cursor: pointer; width: 1.4em; }
+.flx:hover, .flx[aria-expanded="true"] { color: var(--fg); }
+.flfull { grid-column: 3; white-space: normal; padding: 4px 0 8px; cursor: auto; }
+.flsteps li.open { background: var(--bg); }
+.flsteps li.open .ln { white-space: normal; overflow-wrap: anywhere; }
+.fvs { display: grid; gap: 2px; margin: 4px 0; font: 12px var(--mono); }
+.fh { font: 600 11px var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
+.fv { overflow-wrap: anywhere; white-space: pre-wrap; }
+.fk { color: var(--muted); margin-right: 8px; }
+.fk::after { content: " ="; }
+.fitems { margin: 2px 0 2px 0; padding: 0 0 0 2.4em; list-style: decimal; }
+.fitems li { padding: 1px 0; }
+.val.err { color: var(--chg); }
 .flsteps .a { color: var(--accent); } .flsteps .r { color: var(--add); } .flsteps .x { color: var(--chg); }
 @media (prefers-reduced-motion: no-preference) { svg .gn, svg .ge { transition: opacity .12s, stroke-opacity .12s; } }
 @media (prefers-reduced-motion: no-preference) { .cell { transition: background-color .15s, opacity .15s; } }
@@ -1152,12 +1165,15 @@ function drawFlow() {
     const steps = flowSteps(RP.run.rows);
     FL.cache = {test: RP.test, ...flowLayout(steps)};
     buildFlow();
+    if (FL.jumpTo) { const k = steps.findIndex(st => st.unit === FL.jumpTo); if (k >= 0) FL.step = k; FL.jumpTo = null; }
   }
   const {steps} = FL.cache, n = steps.length, step = Math.min(FL.step, Math.max(n - 1, 0));
   $("#flbar").innerHTML = `<label>Test <input id="fltest" list="fltests" value="${esc(RP.test || "")}" aria-label="Test to follow"></label>
     <datalist id="fltests">${RP.tests.map(([name, k]) => `<option value="${esc(name)}">${k} calls</option>`).join("")}</datalist>
+    <label>Function <input id="flfind" list="flfns" placeholder="find a function" aria-label="Find a function and jump to its first call" value="${esc(FL.find || "")}"></label>
+    <datalist id="flfns">${flowFunctions().map(([name]) => `<option value="${esc(name)}">`).join("")}</datalist>
     <span class="row"><button id="flback" aria-label="Previous call">Back</button><button id="flplay" class="primary">${FL.timer ? "Pause" : "Play"}</button><button id="flnext" aria-label="Next call">Next</button></span>
-    <span class="note">call ${n ? step + 1 : 0} of ${n}${RP.run.truncated ? " · recording stopped at the cap on steps per test" : ""}</span>`;
+    <span class="note">call ${n ? step + 1 : 0} of ${n}${RP.run.truncated ? " · recording stopped at the cap on steps per test" : ""}${FL.findNote ? " · " + esc(FL.findNote) : ""}</span>`;
   styleFlow(step);
 }
 
@@ -1189,13 +1205,39 @@ function buildFlow() {
   FL.nodeSel = ng;
   $("#flsteps").innerHTML = steps.map((st, k) => {
     const indent = "&nbsp;&nbsp;".repeat(Math.min(depthOf(steps, k) - 1, 12)), args = flowArgs(st.r.args);
-    const out = st.r.raised ? `<span class="x">raised ${esc(clip(st.r.raised, 60))}</span>` : `<span class="r">${esc(clip(tidy(showVal(st.r.ret)), 60))}</span>`;
-    return `<li data-k="${k}"><span class="i">${k + 1}</span><span>${indent}${esc(nodes.get(st.unit).label)}(<span class="a">${esc(clip(args, 70))}</span>) → ${out}</span></li>`;
+    const out = st.r.raised ? `<span class="x">raised ${esc(clip(st.r.raised, 140))}</span>` : `<span class="r">${esc(clip(tidy(showVal(st.r.ret)), 140))}</span>`;
+    const full = `${nodes.get(st.unit).label}(${args}) → ${st.r.raised ? "raised " + st.r.raised : tidy(showVal(st.r.ret))}`;
+    return `<li data-k="${k}" title="${esc(full)}"><button class="flx" data-x="${k}" aria-expanded="false" aria-label="Show the whole values of call ${k + 1}">▸</button><span class="i">${k + 1}</span><span class="ln">${indent}${esc(nodes.get(st.unit).label)}(<span class="a">${esc(clip(args, 140))}</span>) → ${out}</span><div class="flfull" hidden></div></li>`;
   }).join("");
+}
+// a value in full; a list, tuple or set of 2+ items gets one item per line, so its order is easy to compare
+function valueHtml(v) {
+  const text = tidy(showVal(v)), items = splitItems(text);
+  const cut = v && v.repr && v.repr.endsWith("…") ? ` <span class="note">(cut at ${v.repr.length} characters; record with a larger --repr-len to keep more)</span>` : "";
+  if (items) return `<span class="note">${items.length} items</span><ol class="fitems">${items.map(item => `<li class="val">${esc(item)}</li>`).join("")}</ol>${cut}`;
+  return `<span class="val">${esc(text)}</span>${cut}`;
+}
+function splitItems(text) {
+  const open = text[0], close = {"[": "]", "(": ")", "{": "}"}[open];
+  if (!close) return null;
+  const items = [];
+  let depth = 0, quote = null, start = 1;
+  for (let i = 1; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) { if (ch === "\\") i++; else if (ch === quote) quote = null; continue; }
+    if (ch === "'" || ch === '"') quote = ch;
+    else if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) { if (depth === 0) { items.push(text.slice(start, i).trim()); start = -1; break; } depth--; }
+    else if (ch === "," && depth === 0) { items.push(text.slice(start, i).trim()); start = i + 1; }
+  }
+  if (start !== -1) items.push(text.slice(start).trim());  // the value was cut before it closed
+  const kept = items.filter(Boolean);
+  return kept.length >= 2 ? kept : null;
 }
 const depthOf = (steps, k) => { let d = 1; while (steps[k].parent !== null) { k = steps[k].parent; d++; } return d; };
 
 function styleFlow(step) {
+  if (!FL.cache) return;
   const {steps} = FL.cache;
   if (!steps.length) return;
   const cur = steps[step], seen = new Set(steps.slice(0, step + 1).map(st => st.unit));
@@ -1215,9 +1257,10 @@ function styleFlow(step) {
     box.scrollTo({left: Math.max(0, node.x - box.clientWidth / 2 + node.w / 2), behavior: reduceMotion ? "auto" : "smooth"});
   const caller = cur.parent === null ? "the test" : FL.cache.nodes.get(steps[cur.parent].unit).label;
   const args = Object.entries(cur.r.args || {}).filter(([name]) => name !== ".0")
-    .map(([name, v]) => `${esc(name)}=<span class="val">${esc(tidy(showVal(v)))}</span>`).join(", ");
-  $("#flstep").innerHTML = `<div class="call">${esc(caller)} → <b>${esc(FL.cache.nodes.get(cur.unit).label)}</b>(${args})</div>
-    <div class="call">${cur.r.raised ? `raised <span class="val">${esc(cur.r.raised)}</span>` : `returned <span class="val">${esc(tidy(showVal(cur.r.ret)))}</span>`}</div>
+    .map(([name, v]) => `<div class="fv"><span class="fk">${esc(name)}</span>${valueHtml(v)}</div>`).join("");
+  $("#flstep").innerHTML = `<div class="call">${esc(caller)} → <b>${esc(FL.cache.nodes.get(cur.unit).label)}</b></div>
+    <div class="fvs"><div class="fh">went in</div>${args || '<div class="fv note">nothing</div>'}
+    <div class="fh">${cur.r.raised ? "raised" : "came back"}</div>${cur.r.raised ? `<div class="fv"><span class="val err">${esc(cur.r.raised)}</span></div>` : `<div class="fv">${valueHtml(cur.r.ret)}</div>`}</div>
     <div class="note mono">${esc(cur.unit)}</div>`;
   for (const li of $("#flsteps").children) li.classList.toggle("on", +li.dataset.k === step);
   const on = $("#flsteps").querySelector("li.on");
@@ -1228,6 +1271,32 @@ function flowLegend() {
   return `<span><i style="background:var(--accent-soft);border:1px solid var(--accent)"></i>the test</span><span><i style="background:var(--chg-soft);border:2px solid var(--chg)"></i>this call</span>` +
     `<span><i style="border-top:2px solid var(--accent);height:0;border-radius:0"></i>called already</span><span class="mono" style="color:var(--accent)">→ passed in</span><span class="mono" style="color:var(--add)">← came back</span><span class="mono" style="color:var(--chg)">✕ raised</span>` +
     `<span>Each box is a function, further right means deeper in the calls. Press Play, or click a box or a line in the list</span>`;
+}
+
+// every function some recorded test runs, by its short name ("module: Qual" when two share one)
+function flowFunctions() {
+  if (FL.fns) return FL.fns;
+  const recorded = new Set((RP.tests || []).filter(([, steps]) => steps > 0).map(([name]) => name));
+  const rows = F.filter(f => !f.mod && f.t.some(t => recorded.has(D.tests[t][0])));
+  const counts = new Map();
+  for (const f of rows) { const name = short(f.k); counts.set(name, (counts.get(name) || 0) + 1); }
+  FL.fns = rows.map(f => [counts.get(short(f.k)) > 1 ? `${modName(f.k)}: ${short(f.k)}` : short(f.k), f]).sort((a, b) => a[0] < b[0] ? -1 : 1);
+  return FL.fns;
+}
+// jump to a function's first call: in this test if it runs here, otherwise in the shortest recorded test that runs it
+async function flowFind(name) {
+  const hit = flowFunctions().find(([label]) => label === name);
+  if (!hit) return;
+  const key = hit[1].k;
+  FL.find = name; flowStop();
+  const here = FL.cache ? FL.cache.steps.findIndex(st => st.unit === key) : -1;
+  if (here >= 0) { FL.step = here; FL.findNote = ""; render(); return; }
+  const steps = new Map((RP.tests || []).map(([test, count]) => [test, count]));
+  const tests = hit[1].t.map(t => D.tests[t][0]).filter(test => steps.get(test) > 0).sort((a, b) => steps.get(a) - steps.get(b));
+  if (!tests.length) { FL.findNote = `no recorded test calls ${name}`; render(); return; }
+  FL.findNote = `${name} isn't called in ${shortTest(RP.test)}, so this is the shortest test that calls it`;
+  FL.jumpTo = key;
+  await loadRun(tests[0]);
 }
 
 function flowStop() { if (FL.timer) { clearInterval(FL.timer); FL.timer = null; } }
@@ -1244,9 +1313,28 @@ $("#flbar").addEventListener("click", e => {
   }
 });
 $("#flbar").addEventListener("change", e => {
-  if (e.target.id === "fltest" && RP.tests && RP.tests.some(([name]) => name === e.target.value)) { flowStop(); loadRun(e.target.value); }
+  // the bar is redrawn on every step, and dropping a focused box fires 'change' again: act only on a new value
+  if (e.target.id === "fltest" && e.target.value !== RP.test && RP.tests && RP.tests.some(([name]) => name === e.target.value)) { flowStop(); FL.findNote = ""; FL.find = ""; loadRun(e.target.value); }
+  if (e.target.id === "flfind" && e.target.value.trim() !== FL.find) flowFind(e.target.value.trim());
 });
-$("#flsteps").addEventListener("click", e => { const li = e.target.closest("li"); if (li) { flowStop(); FL.step = +li.dataset.k; render(); } });
+// the ▸ on a line opens it to show every value of that call in full; ▾ closes it again
+$("#flsteps").addEventListener("click", e => {
+  const toggle = e.target.closest(".flx");
+  if (toggle) { flowExpand(toggle.closest("li"), toggle.getAttribute("aria-expanded") !== "true"); return; }
+  if (e.target.closest(".flfull")) return;
+  const li = e.target.closest("li"); if (li) { flowStop(); FL.step = +li.dataset.k; render(); }
+});
+function flowExpand(li, open) {
+  const st = FL.cache.steps[+li.dataset.k], box = li.querySelector(".flfull"), toggle = li.querySelector(".flx");
+  if (open && !box.innerHTML) {
+    const args = Object.entries(st.r.args || {}).filter(([name]) => name !== ".0")
+      .map(([name, v]) => `<div class="fv"><span class="fk">${esc(name)}</span>${valueHtml(v)}</div>`).join("");
+    box.innerHTML = `<div class="fvs"><div class="fh">went in</div>${args || '<div class="fv note">nothing</div>'}<div class="fh">${st.r.raised ? "raised" : "came back"}</div>` +
+      (st.r.raised ? `<div class="fv"><span class="val err">${esc(st.r.raised)}</span></div>` : `<div class="fv">${valueHtml(st.r.ret)}</div>`) + `</div>`;
+  }
+  box.hidden = !open; li.classList.toggle("open", open);
+  toggle.setAttribute("aria-expanded", String(open)); toggle.textContent = open ? "▾" : "▸";
+}
 
 boot();
 </script>

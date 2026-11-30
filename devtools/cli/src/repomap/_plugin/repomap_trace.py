@@ -42,9 +42,11 @@ EDGES = os.environ.get("REPOMAP_EDGES") == "1"  # also record caller -> callee e
 SAMPLES = int(os.environ.get("REPOMAP_SAMPLES", "30"))  # calls per function per test that get value summaries
 STEPS = int(os.environ.get("REPOMAP_STEPS", "500"))  # call-order rows kept per test; 0 = don't record call order
 VALUES = os.environ.get("REPOMAP_VALUES", "1") != "0"  # store a short repr of each call's arguments and result
-REPR_LEN = int(os.environ.get("REPOMAP_REPR", "80"))
-_repr = reprlib.Repr(maxlevel=2, maxstring=REPR_LEN, maxother=REPR_LEN, maxlist=6, maxtuple=6, maxdict=6,
-                     maxset=6, maxfrozenset=6, maxdeque=6, maxarray=6, maxlong=40)
+REPR_LEN = int(os.environ.get("REPOMAP_REPR", "300"))
+# reprlib cuts each piece on its own (a long string or object in the middle of a list); let every piece be as long
+# as the whole value may be, and keep up to 20 items of a collection, so the cut happens once, at the end
+_repr = reprlib.Repr(maxlevel=3, maxstring=REPR_LEN, maxother=REPR_LEN, maxlist=20, maxtuple=20, maxdict=20,
+                     maxset=20, maxfrozenset=20, maxdeque=20, maxarray=20, maxlong=60)
 
 
 def type_name(value):

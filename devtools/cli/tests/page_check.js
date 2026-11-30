@@ -6,6 +6,8 @@
 //   replay TEST N  replay TEST, press Next N times: the current call's text, the lit cell and the tree
 //   flow TEST N    the view a fresh page opens on; then follow TEST in the Flow view, press Next N times: the
 //                  boxes and arrows, the current box, the values on its arrow and the list of calls
+//   flowfind TEST FUNCTION   follow TEST, find FUNCTION by name, then open its line in the list: where it landed,
+//                  the note, and the whole values shown in the panel and in the opened line
 const {chromium} = require("playwright");
 (async () => {
   const [url, view, key] = process.argv.slice(2);
@@ -15,6 +17,28 @@ const {chromium} = require("playwright");
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto(url);
+  if (view === "flowfind") {
+    await page.waitForSelector("#fltest", {timeout: 20000});
+    await page.fill("#fltest", key);
+    await page.dispatchEvent("#fltest", "change");
+    await page.waitForFunction(k => document.querySelector(".fln title") && document.querySelector(".fln title").textContent === k, key);
+    await page.fill("#flfind", process.argv[5]);
+    await page.dispatchEvent("#flfind", "change");
+    await page.waitForFunction(() => document.querySelector(".fln.cur"));
+    await page.waitForTimeout(300);
+    const step = await page.$eval("#flsteps li.on", e => e.dataset.k);
+    await page.click(`#flsteps li[data-k="${step}"] .flx`);
+    const report = {errors,
+      test: await page.$eval("#fltest", e => e.value),
+      current: await page.$$eval(".fln.cur title", els => els.map(e => e.textContent)),
+      note: await page.$eval("#flbar .note", e => e.innerText),
+      panelItems: await page.$$eval("#flstep .fitems", lists => lists.map(list => [...list.children].map(item => item.textContent))),
+      opened: await page.$eval(`#flsteps li[data-k="${step}"] .flfull`, e => !e.hidden && e.innerText),
+      expanded: await page.$eval(`#flsteps li[data-k="${step}"] .flx`, e => e.getAttribute("aria-expanded"))};
+    console.log(JSON.stringify(report));
+    await browser.close();
+    return;
+  }
   if (view === "flow") {
     await page.waitForSelector("#gsub:not([hidden])", {timeout: 20000});
     const opened = await page.$eval("#gsub [data-gview].on", e => e.dataset.gview);

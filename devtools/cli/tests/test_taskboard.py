@@ -46,3 +46,13 @@ def test_bad_date_raises_inside_and_shows_a_message(taskboard):
     rows = calls(taskboard, "tests/test_app.py::test_bad_date_is_refused")
     parse_due = next(row for row in rows if row["function"].endswith(":parse_due"))
     assert parse_due["raised"] and "FormError" in parse_due["raised"]
+
+
+def test_whole_lists_are_recorded(taskboard):
+    """The last time the list is put in order, all three tasks are recorded whole, going in and coming back, so the
+    reordering can be read from the recording."""
+    rows = [row for row in calls(taskboard, "tests/test_app.py::test_list_puts_open_and_urgent_first")
+            if row["function"].endswith(":TaskStore.in_order")]
+    went_in, came_back = rows[-1]["args"]["tasks"]["repr"], rows[-1]["ret"]["repr"]
+    assert not went_in.endswith("…") and not came_back.endswith("…")
+    assert went_in.count("Task(") == 3 and came_back.index("Pay rent") < came_back.index("Water plants")
