@@ -1,6 +1,6 @@
 # repomap for VS Code
 
-**Status: first version.** The Flow panel, following the cursor, lenses and hover values work. Not yet: the impact
+**Status: first version.** The Flow panel, following the cursor, lenses, hover values and "run with values…" work. Not yet: the impact
 view for the current diff, "run affected tests", and a Marketplace release (install the `.vsix` for now).
 
 A **Flow** panel next to the terminal follows one test's calls as boxes and arrows, with the values that went in and
@@ -54,6 +54,12 @@ If repomap isn't on your `PATH`, set **repomap.command**, e.g. `python -m repoma
 `npm test` copies the shared Flow files into `media/`, compiles, and runs the unit tests (the CLI runner and the
 panel page). `media/flow.js`, `media/flow.css` and `media/d3.min.js` are copies: edit them in
 `devtools/cli/src/repomap/static/`.
+
+## Without tests
+
+`repomap call` and `repomap trace` work in code no test reaches, and in a repo with no tests at all. The extension
+itself starts only in a folder with a recording (`.repomap/graph.db`), so run `repomap record` and
+`repomap graph update` there once; after that, "run with values…" works on every function, tested or not.
 
 ## Settings
 
