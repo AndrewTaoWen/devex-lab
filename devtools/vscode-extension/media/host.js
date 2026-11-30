@@ -1,0 +1,83 @@
+// The Flow panel's side of the conversation: it draws with the shared flow.js and asks the extension for data.
+// Each question is a message with an id; the extension answers it with {id, data} or {id, error}.
+(function () {
+  "use strict";
+  const vscode = acquireVsCodeApi();
+  const $ = s => document.querySelector(s);
+  const state = {tests: null, test: null, run: null};
+  const waiting = new Map();
+  let nextId = 1, functions = [], loading = false, problem = "";
+
+  function ask(type, extra) {
+    return new Promise(resolve => {
+      const id = nextId++;
+      waiting.set(id, resolve);
+      vscode.postMessage({id, type, ...extra});
+    });
+  }
+
+  // label each function by its short name, or "module: name" when two share one, as the browser page does
+  function labelFunctions(rows) {
+    const short = key => key.slice(key.indexOf(":") + 1);
+    const module = key => key.split(":")[0].replace(/(\/__init__)?\.py$/, "").replaceAll("/", ".");
+    const counts = new Map();
+    for (const f of rows) counts.set(short(f.key), (counts.get(short(f.key)) || 0) + 1);
+    return rows.map(f => [counts.get(short(f.key)) > 1 ? `${module(f.key)}: ${short(f.key)}` : short(f.key), {key: f.key, tests: f.tests}])
+      .sort((a, b) => a[0] < b[0] ? -1 : 1);
+  }
+
+  function showProblem(message) {
+    problem = message;
+    $("#flbar").innerHTML = `<span class="note err"></span>`;
+    $("#flbar .err").textContent = message;
+  }
+
+  async function loadTests() {
+    if (loading) return;
+    loading = true;
+    const [tests, fns] = await Promise.all([ask("tests"), ask("functions")]);
+    loading = false;
+    if (tests.error || fns.error) { state.tests = null; showProblem(tests.error || fns.error); return; }
+    problem = "";
+    state.tests = tests.data;
+    functions = labelFunctions(fns.data);
+    const saved = vscode.getState();
+    const known = saved && state.tests.some(([name]) => name === saved.test);
+    if (known) await loadRun(saved.test, true);
+    else if (state.tests.length) {  // start with a test that runs a fair amount of code but stays readable
+      const fits = state.tests.filter(([, steps]) => steps <= 40), pool = fits.length ? fits : state.tests;
+      await loadRun([...pool].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0][0], true);
+    }
+    render();
+  }
+
+  async function loadRun(test, quiet) {
+    state.test = test; state.run = null; flow.reset();
+    vscode.setState({test});
+    const answer = await ask("run", {test});
+    if (answer.error) { showProblem(answer.error); return; }
+    state.run = answer.data;
+    if (!quiet) render();
+  }
+
+  function render() {
+    if (problem) return;
+    flow.draw();
+    $("#legend").innerHTML = RepomapFlow.legend();
+  }
+
+  const flow = RepomapFlow.create({bar: $("#flbar"), box: $("#flbox"), step: $("#flstep"), steps: $("#flsteps")}, {
+    state, loadTests, loadRun,
+    rerender: render,
+    active: () => document.visibilityState === "visible",
+    functions: () => functions,
+  });
+
+  window.addEventListener("message", event => {
+    const message = event.data;
+    if (message.id && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); return; }
+    if (message.type === "reload") { state.tests = null; state.run = null; problem = ""; flow.reset(); render(); }
+  });
+
+  render();
+})();

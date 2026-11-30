@@ -1,0 +1,77 @@
+{
+  "name": "repomap",
+  "displayName": "repomap",
+  "description": "Follow a test's calls with the values that moved between functions, beside your code.",
+  "version": "0.1.0",
+  "publisher": "devex-lab",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Testing",
+    "Visualization"
+  ],
+  "activationEvents": [
+    "workspaceContains:.repomap/graph.db",
+    "workspaceContains:**/.repomap/graph.db"
+  ],
+  "main": "./out/src/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "repomap",
+          "title": "Repomap",
+          "icon": "media/flow.svg"
+        }
+      ]
+    },
+    "views": {
+      "repomap": [
+        {
+          "type": "webview",
+          "id": "repomap.flow",
+          "name": "Flow"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "repomap.showFlow",
+        "title": "Show flow",
+        "category": "Repomap"
+      },
+      {
+        "command": "repomap.reload",
+        "title": "Reload recorded tests",
+        "category": "Repomap"
+      }
+    ],
+    "configuration": {
+      "title": "Repomap",
+      "properties": {
+        "repomap.command": {
+          "type": "string",
+          "default": "repomap",
+          "description": "How to run the repomap CLI, e.g. 'repomap' or 'python -m repomap' or a path to a virtualenv's repomap."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "copy-assets": "node scripts/copy-assets.js",
+    "compile": "npm run copy-assets && tsc -p .",
+    "test": "npm run compile && mocha \"out/test/**/*.test.js\"",
+    "package": "npm run compile && vsce package --allow-missing-repository --skip-license"
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "20.17.10",
+    "@types/vscode": "1.95.0",
+    "@vscode/vsce": "3.6.0",
+    "mocha": "10.8.2",
+    "typescript": "5.9.3"
+  }
+}
