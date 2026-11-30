@@ -230,7 +230,13 @@ svg.fade .ge.hl { stroke-opacity: .95; }
 .fln.future { opacity: .45; }
 .fln.cur rect { stroke: var(--chg); stroke-width: 2.6; fill: var(--chg-soft); }
 .fln.raised rect { stroke: var(--un, #c2412d); stroke-dasharray: 4 2; }
-.fle path { fill: none; stroke: var(--empty); stroke-width: 1.6; }
+.fle path { fill: none; stroke: var(--empty); stroke-width: 1.2; }
+.fle.main path { stroke-width: 3.4; }
+.fln.main rect { stroke: var(--fg); stroke-width: 2.2; }
+.fln.main text:not(.sub) { font-weight: 700; }
+.fln:not(.main):not(.test) text:not(.sub) { fill: var(--muted); }
+.fln.main.cur rect { stroke: var(--chg); stroke-width: 3; }
+.fle.main.cur path { stroke-width: 4; }
 .fle.done path { stroke: var(--accent); stroke-opacity: .55; }
 .fle.cur path { stroke: var(--chg); stroke-width: 2.6; stroke-opacity: 1; }
 .fle text { font: 10.5px var(--mono); fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; pointer-events: none; }
@@ -1120,8 +1126,11 @@ function flowLayout(steps) {
   nodes.set("test", {key: "test", col: 0, row: 0, label: "the test", sub: shortTest(RP.test)});
   steps.forEach((st, k) => {
     depth[k] = st.parent === null ? 1 : depth[st.parent] + 1;
-    if (!nodes.has(st.unit)) nodes.set(st.unit, {key: st.unit, col: depth[k], first: k, label: short(st.unit).split(".").slice(-2).join("."), sub: file(st.unit)});
+    if (!nodes.has(st.unit)) nodes.set(st.unit, {key: st.unit, col: depth[k], first: k, label: short(st.unit).split(".").slice(-2).join("."), sub: file(st.unit), main: false});
     const from = st.parent === null ? "test" : steps[st.parent].unit, id = from + ">" + st.unit;
+    // the main path: calls that hand work from one file to another (route -> view -> form, store, page), plus what
+    // the test calls first; a call inside the same file is a helper
+    if (from === "test" || file(from) !== file(st.unit)) nodes.get(st.unit).main = true;
     if (from === st.unit) return;
     if (!edges.has(id)) edges.set(id, {id, from, to: st.unit, steps: []});
     edges.get(id).steps.push(k);
@@ -1136,6 +1145,7 @@ function flowLayout(steps) {
     col.forEach((n, i) => { n.x = x; n.y = top + i * RH; n.w = w; n.h = 38; });
     x += w + GAP;
   });
+  for (const e of edges.values()) e.main = nodes.get(e.to).main && (e.from === "test" || (nodes.get(e.from).main && file(e.from) !== file(e.to)));
   const H = top + Math.max(...cols.map(c => (c || []).length)) * RH + 30;
   return {nodes, edges, W: x - GAP + 24, H, steps};
 }
@@ -1184,7 +1194,7 @@ function buildFlow() {
   const svg = d3.select(box).append("svg").attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`)
     .attr("role", "img").attr("aria-label", "The test's calls as boxes and arrows, with the values passed along each arrow");
   svg.append("defs").append("marker").attr("id", "flah").attr("viewBox", "0 0 10 10").attr("refX", 9).attr("refY", 5)
-    .attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto").append("path").attr("d", "M0,0L10,5L0,10z").attr("fill", "var(--muted)");
+    .attr("markerWidth", 10).attr("markerHeight", 10).attr("markerUnits", "userSpaceOnUse").attr("orient", "auto").append("path").attr("d", "M0,0L10,5L0,10z").attr("fill", "var(--muted)");
   const eg = svg.append("g").selectAll("g").data([...edges.values()]).join("g").attr("class", "fle");
   eg.append("path").attr("d", e => edgePath(nodes.get(e.from), nodes.get(e.to))).attr("marker-end", "url(#flah)");
   eg.each(function (e) {
@@ -1241,8 +1251,8 @@ function styleFlow(step) {
   const {steps} = FL.cache;
   if (!steps.length) return;
   const cur = steps[step], seen = new Set(steps.slice(0, step + 1).map(st => st.unit));
-  FL.nodeSel.attr("class", d => `fln${d.key === "test" ? " test" : ""}${d.key === cur.unit ? " cur" + (cur.r.raised ? " raised" : "") : ""}${d.key !== "test" && !seen.has(d.key) ? " future" : ""}`);
-  FL.edgeSel.attr("class", e => `fle${e.steps.includes(step) ? " cur" : e.steps.some(k => k < step) ? " done" : ""}`);
+  FL.nodeSel.attr("class", d => `fln${d.key === "test" ? " test" : ""}${d.main ? " main" : ""}${d.key === cur.unit ? " cur" + (cur.r.raised ? " raised" : "") : ""}${d.key !== "test" && !seen.has(d.key) ? " future" : ""}`);
+  FL.edgeSel.attr("class", e => `fle${e.main ? " main" : ""}${e.steps.includes(step) ? " cur" : e.steps.some(k => k < step) ? " done" : ""}`);
   // on each arrow: what went in and what came back, for its latest call so far
   // the arrow in use carries what went in and what came back; the list below has every call's values
   FL.edgeSel.each(function (e) {
@@ -1269,7 +1279,7 @@ function styleFlow(step) {
 
 function flowLegend() {
   return `<span><i style="background:var(--accent-soft);border:1px solid var(--accent)"></i>the test</span><span><i style="background:var(--chg-soft);border:2px solid var(--chg)"></i>this call</span>` +
-    `<span><i style="border-top:2px solid var(--accent);height:0;border-radius:0"></i>called already</span><span class="mono" style="color:var(--accent)">→ passed in</span><span class="mono" style="color:var(--add)">← came back</span><span class="mono" style="color:var(--chg)">✕ raised</span>` +
+    `<span><i style="border:2px solid var(--fg)"></i><b>main path</b>: hands work to another file</span><span><i style="border:1px solid var(--line)"></i>helper inside the same file</span><span><i style="border-top:2px solid var(--accent);height:0;border-radius:0"></i>called already</span><span class="mono" style="color:var(--accent)">→ passed in</span><span class="mono" style="color:var(--add)">← came back</span><span class="mono" style="color:var(--chg)">✕ raised</span>` +
     `<span>Each box is a function, further right means deeper in the calls. Press Play, or click a box or a line in the list</span>`;
 }
 

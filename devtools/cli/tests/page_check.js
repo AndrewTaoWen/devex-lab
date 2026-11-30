@@ -51,6 +51,8 @@ const {chromium} = require("playwright");
     const report = {errors, opened,
       boxes: await page.$$eval(".fln title", els => els.map(e => e.textContent)),
       arrows: await page.$$eval(".fle", els => els.length),
+      main: await page.$$eval(".fln.main title", els => els.map(e => e.textContent)),
+      mainArrows: await page.$$eval(".fle.main", els => els.length),
       current: await page.$$eval(".fln.cur title", els => els.map(e => e.textContent)),
       onArrow: await page.$$eval(".fle.cur text", els => els.map(e => e.textContent)),
       step: await page.$eval("#flstep", e => e.innerText),
