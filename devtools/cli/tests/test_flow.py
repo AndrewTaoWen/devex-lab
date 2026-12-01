@@ -45,6 +45,22 @@ def test_add_task_flow_shows_the_form_reaching_the_parser(task_server):
     assert report["arrows"] >= len(report["boxes"]) - 1
 
 
+def test_right_click_offers_the_code(task_server):
+    """Right-clicking a box or a line offers to open its code, here or to the side, and asks for the right function.
+    Escape closes the menu and Shift+F10 opens it from the keyboard."""
+    report = page_check(task_server, "flowmenu", ADD_TASK)
+    assert report["options"] == ["Go to code", "Open code to the side"]
+    assert report["escaped"] and report["closed"]
+    first = report["box"]
+    assert report["asked"] == [[first, False], [first, True], [first, True], ["test", False]]
+
+
+def test_the_page_has_no_code_menu_without_an_editor(task_server):
+    """The browser page has no editor to open code in, so its Flow view has no options to show."""
+    report = page_check(task_server, "flow", ADD_TASK, "5")
+    assert report["current"] == ["taskboard/forms.py:read_task_form"] and report["codeMenu"] == 0
+
+
 def test_the_test_list_opens_under_its_box(task_server):
     """Clicking the Test box lists every recorded test right under it, whatever the box holds. Typing narrows the list
     to names with every word typed; Escape puts the box back; Enter or a click picks."""
