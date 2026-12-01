@@ -91,7 +91,7 @@
     // start from
     run: (key, row) => {
       const nth = state.run.rows.slice(0, row + 1).filter(r => r.function === key).length || 1;
-      vscode.postMessage({type: "runWith", key, nth, test: /^(call|run)::/.test(state.test) ? null : state.test});
+      if (/^(call|run)::/.test(state.test)) form.openFunctionOf(key); else form.openCall(state.test, key, nth);
     },
   });
 
@@ -125,6 +125,7 @@
     const message = event.data;
     if (message.type === "refresh") { showRefresh(message.status); return; }
     if (message.id && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); return; }
+    if (message.type === "openFunction") { form.openFunction(message.file, message.name); return; }
     if (message.type === "goTo") { goTo(message.key, message.tests, message.switchTest); return; }
     if (message.type === "reload") {
       if (message.test) vscode.setState({test: message.test});  // a run you just started: show it once the list is back
