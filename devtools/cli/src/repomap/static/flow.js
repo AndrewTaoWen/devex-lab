@@ -3,7 +3,9 @@
 // deep in the calls it ran. An arrow goes from caller to callee. Step through the calls in order: the arrow in use
 // shows what was passed in and what came back. Import-time module code and nested code (genexprs, lambdas) fold away.
 //
-// RepomapFlow.create(elements, host) draws into four elements: {bar, box, step, steps}. The host owns the data:
+// RepomapFlow.create(elements, host) draws into four elements: {bar, box, step, steps}. With a fifth, strip, only the Test
+// box stays in the bar: the strip gets the step controls, which test or run is shown, and the Function box. The host
+// owns the data:
 //   host.state        {tests: [[name, steps, truncated]] | null, test: name | null, run: recorded run | null}
 //   host.loadTests()  fills state.tests (and may load a first run), then calls rerender
 //   host.loadRun(test) sets state.test and state.run, then calls rerender
@@ -11,6 +13,7 @@
 //   host.rerender()   redraws the view (the page redraws its legend too)
 //   host.active()     false when the Flow view is hidden, so Play stops
 //   host.emptyNote    text shown when no test has a recorded call order
+//   host.testShown()  optional, with a strip: what the Test box says, when that isn't the run shown
 //   host.open(key, side)  optional: opens that function's code ("test" for the test itself), beside the current editor
 //                     if side. Double-clicking a box opens its code; with host.open, boxes and lines get a right-click menu
 //   host.source(key)  optional: promises {file, start, code}, a function's code as it is now, or {error}; with it the
@@ -38,6 +41,7 @@
   // first box is what you typed
   const firstBox = t => (t || "").startsWith("call::") ? {label: "your call", sub: clip(qual(t.slice(6)), 30)}
     : (t || "").startsWith("run::") ? {label: "your command", sub: clip(t.slice(5), 30)} : {label: "the test", sub: shortTest(t)};
+  const shownName = t => /^(call|run)::/.test(t || "") ? `${firstBox(t).label}, ${clip(t.startsWith("call::") ? qual(t.slice(6)) : t.slice(5), 60)}` : shortTest(t);
   const flowArgs = args => Object.entries(args || {}).filter(([name]) => name !== "self" && name !== ".0")
     .map(([name, v]) => `${name}=${tidy(showVal(v))}`).join(", ");
 
@@ -149,10 +153,11 @@
   // The list under the Test and Function boxes. The browser's own <datalist> opens in the wrong place inside a VS Code
   // panel, and hides every name but the one already in the box. Clicking a box lists everything; typing narrows it to
   // the names that contain every word typed; arrows and Enter pick, Escape puts the box back as it was.
-  const COMBO = `role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="flmenu" autocomplete="off" spellcheck="false"`;
-  function createMenu(bar, {items, pick}) {
+  const combo = list => `role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${list}" autocomplete="off" spellcheck="false"`;
+  const COMBO = combo("flmenu");
+  function createMenu(bars, {items, pick, id = "flmenu"}) {
     const box = document.createElement("div");
-    box.id = "flmenu"; box.className = "flmenu"; box.hidden = true;
+    box.id = id; box.className = "flmenu"; box.hidden = true;
     box.setAttribute("role", "listbox");
     document.body.append(box);
     let input = null, before = "", shown = [], active = -1;
@@ -160,7 +165,7 @@
     function open(target, words) {
       if (input !== target) { close(); input = target; before = target.value; }
       shown = items(input.id).filter(item => words.every(word => item.value.toLowerCase().includes(word)));
-      box.innerHTML = shown.map((item, k) => `<div role="option" id="flopt${k}" data-k="${k}"><span>${esc(item.value)}</span><span class="note">${esc(item.note)}</span></div>`).join("") ||
+      box.innerHTML = shown.map((item, k) => `<div role="option" id="${box.id}${k}" data-k="${k}"><span>${esc(item.value)}</span><span class="note">${esc(item.note)}</span></div>`).join("") ||
         `<div class="note">nothing matches</div>`;
       box.hidden = false;
       const at = input.getBoundingClientRect(), below = innerHeight - at.bottom - 8, above = at.top - 8, up = below < 120 && above > below;
@@ -178,7 +183,7 @@
         row.setAttribute("aria-selected", String(+row.dataset.k === active));
       }
       if (active < 0) { input.removeAttribute("aria-activedescendant"); return; }
-      input.setAttribute("aria-activedescendant", "flopt" + active);
+      input.setAttribute("aria-activedescendant", box.id + active);
       box.children[active].scrollIntoView({block: "nearest"});
     }
     function close() {
@@ -196,6 +201,7 @@
     }
     const isBox = target => target.matches && target.matches('[role="combobox"]');
     const words = text => text.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const bar of bars) {
     bar.addEventListener("click", e => { if (isBox(e.target) && input !== e.target) { open(e.target, []); e.target.select(); } });
     bar.addEventListener("input", e => { if (isBox(e.target)) open(e.target, words(e.target.value)); });
     bar.addEventListener("focusout", close);
@@ -208,6 +214,7 @@
       } else if (e.key === "Enter" && input && active >= 0) { e.preventDefault(); choose(active); }
       else if (e.key === "Escape" && input) { e.preventDefault(); input.value = before; close(); }
     });
+    }
     // keep the focus in the box while the list is clicked or scrolled
     box.addEventListener("mousedown", e => e.preventDefault());
     box.addEventListener("click", e => { const row = e.target.closest("[data-k]"); if (row && input) choose(+row.dataset.k); });
@@ -312,7 +319,7 @@
     const FL = {step: 0, timer: null, cache: null, find: "", findNote: "", jumpTo: null, nodeSel: null, edgeSel: null};
     const S = host.state;
 
-    const menu = createMenu(el.bar, {
+    const menu = createMenu(el.strip ? [el.bar, el.strip] : [el.bar], {
       items: id => id === "fltest" ? (S.tests || []).map(([name, k]) => ({value: name, note: `${k} call${k === 1 ? "" : "s"}`}))
         : host.functions().map(([name]) => ({value: name, note: ""})),
       pick: (id, value) => id === "fltest" ? pickTest(value) : find(value),
@@ -346,19 +353,24 @@
       });
     }
 
+    const inTestBox = () => (host.testShown && host.testShown()) || S.test || "";
     function pickTest(name) {
       if (name === S.test || !S.tests || !S.tests.some(([test]) => test === name)) return;
       stop(); FL.findNote = ""; FL.find = ""; host.loadRun(name);
+      const box = el.bar.querySelector("#fltest");
+      if (el.strip && box) box.value = inTestBox();  // a run you started is shown, but isn't a test to start from
     }
 
     function draw() {
       if (typeof d3 === "undefined") { el.box.innerHTML = `<p class="note" style="padding:10px">The graph library did not load.</p>`; return; }
-      if (!S.tests) { host.loadTests(); el.bar.innerHTML = `<span class="note">Loading the recorded tests…</span>`; return; }
+      const note = el.strip || el.bar;
+      if (!S.tests) { host.loadTests(); note.innerHTML = `<span class="note">Loading the recorded tests…</span>`; return; }
       if (!S.tests.length) {
-        el.bar.innerHTML = `<span class="note">${host.emptyNote || "No call order was recorded. Run <code>repomap record</code>, then <code>repomap graph update</code>."}</span>`;
+        if (el.strip) el.bar.innerHTML = "";
+        note.innerHTML = `<span class="note">${host.emptyNote || "No call order was recorded. Run <code>repomap record</code>, then <code>repomap graph update</code>."}</span>`;
         el.box.innerHTML = ""; el.step.innerHTML = ""; el.steps.innerHTML = ""; return;
       }
-      if (!S.run) { el.bar.innerHTML = `<span class="note">Loading ${esc(S.test || "")}…</span>`; return; }
+      if (!S.run) { note.innerHTML = `<span class="note">Loading ${esc(S.test || "")}…</span>`; return; }
       if (!FL.cache || FL.cache.test !== S.test) {
         const steps = flowSteps(S.run);
         FL.cache = {test: S.test, ...flowLayout(steps, S.test)};
@@ -367,10 +379,17 @@
       }
       menu.close();
       const {steps} = FL.cache, n = steps.length, step = Math.min(FL.step, Math.max(n - 1, 0));
-      el.bar.innerHTML = `<label>Test <input id="fltest" ${COMBO} value="${esc(S.test || "")}" aria-label="Test to follow"></label>
-        <label>Function <input id="flfind" ${COMBO} placeholder="find a function" aria-label="Find a function and jump to its first call" value="${esc(FL.find || "")}"></label>
-        <span class="row"><button id="flback" aria-label="Previous call">Back</button><button id="flplay" class="primary">${FL.timer ? "Pause" : "Play"}</button><button id="flnext" aria-label="Next call">Next</button></span>
-        <span class="note">call ${n ? step + 1 : 0} of ${n}${S.run.truncated ? " · recording stopped at the cap on steps per test" : ""}${FL.findNote ? " · " + esc(FL.findNote) : ""}</span>`;
+      const test = `<label>Test <input id="fltest" ${COMBO} value="${esc(el.strip ? inTestBox() : S.test || "")}" aria-label="Test to follow"></label>`;
+      const find = `<label>${el.strip ? "Find in flow" : "Function"} <input id="flfind" ${COMBO} placeholder="find a function" aria-label="Find a function and jump to its first call" value="${esc(FL.find || "")}"></label>`;
+      const row = `<span class="row"><button id="flback" aria-label="Previous call">Back</button><button id="flplay" class="primary">${FL.timer ? "Pause" : "Play"}</button><button id="flnext" aria-label="Next call">Next</button></span>`;
+      const count = `<span class="note">call ${n ? step + 1 : 0} of ${n}${S.run.truncated ? " · recording stopped at the cap on steps per test" : ""}${FL.findNote ? " · " + esc(FL.findNote) : ""}</span>`;
+      if (!el.strip) el.bar.innerHTML = [test, find, row, count].join("\n        ");
+      else {
+        // stepping doesn't touch the Test box
+        const box = el.bar.querySelector("#fltest");
+        if (!box) el.bar.innerHTML = test; else if (document.activeElement !== box) box.value = inTestBox();
+        el.strip.innerHTML = `${row}${count}<span class="note flshown" title="${esc(S.test)}">Showing ${esc(shownName(S.test))}</span>${find}`;
+      }
       style(step);
     }
 
@@ -460,7 +479,8 @@
     // a new test was loaded: start again from its first call
     function reset() { FL.step = 0; FL.cache = null; }
 
-    el.bar.addEventListener("click", e => {
+    for (const bar of el.strip ? [el.bar, el.strip] : [el.bar]) {
+    bar.addEventListener("click", e => {
       const id = e.target.id;
       if (id === "flback") { stop(); by(-1); }
       else if (id === "flnext") { stop(); by(1); }
@@ -471,11 +491,12 @@
         host.rerender();
       }
     });
-    el.bar.addEventListener("change", e => {
+    bar.addEventListener("change", e => {
       // the bar is redrawn on every step, and dropping a focused box fires 'change' again: act only on a new value
       if (e.target.id === "fltest") pickTest(e.target.value);
       if (e.target.id === "flfind" && e.target.value.trim() !== FL.find) find(e.target.value.trim());
     });
+    }
     // the ▸ on a line opens it to show every value of that call in full; ▾ closes it again
     el.steps.addEventListener("click", e => {
       const toggle = e.target.closest(".flx");
@@ -499,5 +520,5 @@
   }
 
   window.RepomapFlow = {create, legend, flowSteps, flowLayout, splitItems, valueHtml,
-    util: {esc, file, qual, short, pageKey, unitOf, showVal, tidy, clip, reduceMotion}};
+    util: {esc, file, qual, short, pageKey, unitOf, showVal, tidy, clip, reduceMotion, combo, createMenu, shortTest}};
 })();

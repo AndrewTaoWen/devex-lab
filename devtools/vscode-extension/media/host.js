@@ -28,8 +28,8 @@
 
   function showProblem(message) {
     problem = message;
-    $("#flbar").innerHTML = `<span class="note err"></span>`;
-    $("#flbar .err").textContent = message;
+    $("#flstrip").innerHTML = `<span class="note err"></span>`;
+    $("#flstrip .err").textContent = message;
   }
 
   async function loadTests() {
@@ -52,7 +52,7 @@
   }
 
   async function loadRun(test, quiet) {
-    state.test = test; state.run = null; flow.reset();
+    state.test = test; state.run = null; problem = ""; flow.reset();
     vscode.setState({test});
     const answer = await ask("run", {test});
     if (answer.error) { showProblem(answer.error); return; }
@@ -66,7 +66,7 @@
     $("#legend").innerHTML = RepomapFlow.legend();
   }
 
-  const flow = RepomapFlow.create({bar: $("#flbar"), box: $("#flbox"), step: $("#flstep"), steps: $("#flsteps")}, {
+  const flow = RepomapFlow.create({bar: $("#flbar"), strip: $("#flstrip"), box: $("#flbox"), step: $("#flstep"), steps: $("#flsteps")}, {
     state, loadTests, loadRun,
     rerender: render,
     active: () => document.visibilityState === "visible",

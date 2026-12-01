@@ -87,6 +87,16 @@ def test_the_page_has_no_code_menu_without_an_editor(task_server):
     assert report["current"] == ["taskboard/forms.py:read_task_form"] and report["codeMenu"] == 0
 
 
+def test_the_step_controls_can_have_a_strip_of_their_own(task_server):
+    """With a strip, only the Test box stays in the bar, and stepping leaves it alone. The strip steps, plays, says which
+    test is shown and finds functions."""
+    report = page_check(task_server, "flowstrip", ADD_TASK)
+    assert report["bar"] == ["fltest"] and sorted(report["strip"]) == ["flback", "flfind", "flnext", "flplay"]
+    assert report["shown"] == "Showing test_add_task_shows_on_the_li…"
+    assert report["first"].startswith("call 1 of") and report["moved"].startswith("call 2 of") and report["sameBox"]
+    assert report["playing"] == "Pause" and report["found"] == ["taskboard/forms.py:read_task_form"]
+
+
 def test_the_test_list_opens_under_its_box(task_server):
     """Clicking the Test box lists every recorded test right under it, whatever the box holds. Typing narrows the list
     to names with every word typed; Escape puts the box back; Enter or a click picks."""

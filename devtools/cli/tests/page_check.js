@@ -10,6 +10,7 @@
 //                  match with Enter: what was listed and where, and the test shown after each
 //   flowmenu TEST  right-click a box and a line of TEST with a host that can open code: the options, where they ask
 //                  to go, that Escape and the keyboard work, and the code preview
+//   flowstrip TEST  follow TEST with the step controls in a strip of their own, as in the VS Code panel
 //   flowfind TEST FUNCTION   follow TEST, find FUNCTION by name, then open its line in the list: where it landed,
 //                  the note, and the whole values shown in the panel and in the opened line
 const {chromium} = require("playwright");
@@ -82,6 +83,47 @@ const {chromium} = require("playwright");
     report.previewError = await page.$eval("#flpreview .err", e => e.textContent);
     await page.mouse.click(5, 5);
     report.previewAway = await page.$eval("#flpreview", e => e.hidden);
+    console.log(JSON.stringify(report));
+    await browser.close();
+    return;
+  }
+  if (view === "flowstrip") {
+    // the browser page has no strip: give its Flow view one, as the VS Code panel does
+    await page.addInitScript(() => {
+      let real;
+      Object.defineProperty(window, "RepomapFlow", {get: () => real, set: v => {
+        const create = v.create;
+        v.create = (el, host) => {
+          const strip = document.createElement("div");
+          strip.id = "flstrip";
+          el.bar.after(strip);
+          return create({...el, strip}, host);
+        };
+        real = v;
+      }});
+    });
+    await page.reload();
+    await page.waitForSelector("#fltest", {timeout: 20000});
+    await page.fill("#fltest", key);
+    await page.dispatchEvent("#fltest", "change");
+    await page.waitForFunction(k => document.querySelector(".fln title") && document.querySelector(".fln title").textContent === k, key);
+    const note = () => page.$eval("#flstrip .note", e => e.textContent);
+    const report = {errors, bar: await page.$$eval("#flbar input, #flbar button", els => els.map(e => e.id)),
+      strip: await page.$$eval("#flstrip input, #flstrip button", els => els.map(e => e.id)),
+      shown: await page.$eval(".flshown", e => e.textContent), first: await note()};
+    await page.evaluate(() => { window.testBox = document.querySelector("#fltest"); });
+    await page.click("#flnext");
+    await page.click("#flnext");
+    await page.click("#flback");
+    report.moved = await note();
+    report.sameBox = await page.evaluate(() => window.testBox === document.querySelector("#fltest"));
+    await page.click("#flplay");
+    report.playing = await page.$eval("#flplay", e => e.textContent);
+    await page.click("#flplay");
+    await page.click("#flfind");
+    await page.keyboard.type("read_task_form");
+    await page.keyboard.press("Enter");
+    report.found = await page.$$eval(".fln.cur title", els => els.map(e => e.textContent));
     console.log(JSON.stringify(report));
     await browser.close();
     return;

@@ -26,7 +26,7 @@ describe("panelHtml", () => {
   });
 
   it("has the elements the Flow view draws into", () => {
-    for (const id of ["flbar", "flbox", "flstep", "flsteps", "legend", "refreshon", "refreshnote"]) assert.ok(html.includes(`id="${id}"`), id);
+    for (const id of ["flbar", "flstrip", "flbox", "flstep", "flsteps", "legend", "refreshon", "refreshnote"]) assert.ok(html.includes(`id="${id}"`), id);
   });
 
   it("takes every colour from the editor theme, with Dark Modern as the fallback", () => {
