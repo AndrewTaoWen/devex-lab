@@ -71,6 +71,7 @@
     rerender: render,
     active: () => document.visibilityState === "visible",
     functions: () => functions,
+    source: async key => { const answer = await ask("source", {key, test: state.test}); return answer.error ? {error: answer.error} : answer.data; },
     open: (key, side) => vscode.postMessage({type: "open", key, test: state.test, side: Boolean(side)}),
   });
 
