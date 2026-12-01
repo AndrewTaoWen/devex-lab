@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { CALL_WITH_VALUES, PICK_TEST, RecordedLenses, SHOW_FUNCTION, callWithValues, pickTest } from "./editor";
 import type { Callable } from "./calls";
 import { FlowPanel } from "./panel";
+import { Refresher, isProjectFile, runRefresh } from "./refresh";
 
 /** The first workspace folder that has a recording (.repomap/graph.db), at its top or one level down. */
 export function findRecording(): string | undefined {
@@ -45,6 +46,21 @@ export function activate(context: vscode.ExtensionContext): void {
     if (pending) clearTimeout(pending);
     pending = setTimeout(() => panel.follow(event.textEditor.document, event.selections[0].active.line), 250);
   }));
+  // with repomap.refreshOnSave, saving a project file re-traces the tests that run it, once the saves stop; the watchers
+  // below then reload the panel
+  const setting = <T>(name: string, fallback: T) => vscode.workspace.getConfiguration("repomap").get<T>(name, fallback);
+  const refresher = new Refresher(async () => {
+    const root = findRecording();
+    if (root) await runRefresh(setting("command", "repomap"), root);
+  }, status => { if (status.state === "failed") console.warn(`repomap: ${status.message}`); });
+  const followSetting = () => refresher.setOn(setting("refreshOnSave", false));
+  followSetting();
+  context.subscriptions.push(refresher,
+    vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration("repomap.refreshOnSave")) followSetting(); }),
+    vscode.workspace.onDidSaveTextDocument(document => {
+      const root = findRecording();
+      if (root && isProjectFile(root, document.uri.fsPath)) refresher.saved();
+    }));
   // a new recording (repomap record / graph update) or a new run (repomap call in a terminal) reloads the panel
   for (const pattern of ["**/.repomap/graph.db", "**/.repomap/runs.json"]) {
     const watcher = vscode.workspace.createFileSystemWatcher(pattern);
