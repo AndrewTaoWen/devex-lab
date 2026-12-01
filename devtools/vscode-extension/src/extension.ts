@@ -3,7 +3,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { CALL_WITH_VALUES, PICK_TEST, RecordedLenses, SHOW_FUNCTION, callWithValues, pickTest } from "./editor";
+import { CALL_WITH_VALUES, PICK_TEST, RUN_WITH_VALUES, RecordedLenses, SHOW_FUNCTION, pickTest, runWithValues, runWithValuesHere } from "./editor";
 import type { Callable } from "./calls";
 import { FlowPanel } from "./panel";
 import { Refresher, isProjectFile, runRefresh } from "./refresh";
@@ -37,7 +37,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(SHOW_FUNCTION, (key: string, test?: string) => panel.showFunction(key, test)),
     vscode.commands.registerCommand(PICK_TEST, (key: string, tests: string[]) => pickTest(panel, key, tests)),
     vscode.commands.registerCommand(CALL_WITH_VALUES, (file: string, f: Callable) =>
-      callWithValues(panel, context.workspaceState, findRecording(), file, f)),
+      runWithValues(panel, context.workspaceState, findRecording(), file, f)),
+    vscode.commands.registerCommand(RUN_WITH_VALUES, () => runWithValuesHere(panel, context.workspaceState, findRecording())),
   );
   // the panel follows the cursor to the function it is in (setting repomap.followCursor), a moment after it stops
   let pending: NodeJS.Timeout | undefined;
