@@ -6,15 +6,15 @@ import { makeNonce, panelHtml, THEME_TOKENS } from "../src/webview";
 
 const ASSETS = {
   cspSource: "vscode-webview://abc", nonce: "N0nce", d3: "res/d3.min.js", flowJs: "res/flow.js",
-  flowCss: "res/flow.css", panelCss: "res/panel.css", hostJs: "res/host.js",
+  flowCss: "res/flow.css", panelCss: "res/panel.css", formJs: "res/form.js", hostJs: "res/host.js",
 };
 
 describe("panelHtml", () => {
   const html = panelHtml(ASSETS);
 
-  it("loads the shared Flow script and styles, then the panel's own host script", () => {
+  it("loads the shared Flow script and styles, then the panel's own scripts", () => {
     const scripts = [...html.matchAll(/<script nonce="N0nce" src="([^"]+)"/g)].map(m => m[1]);
-    assert.deepStrictEqual(scripts, ["res/d3.min.js", "res/flow.js", "res/host.js"]);
+    assert.deepStrictEqual(scripts, ["res/d3.min.js", "res/flow.js", "res/form.js", "res/host.js"]);
     assert.ok(html.includes('href="res/flow.css"') && html.includes('href="res/panel.css"'));
   });
 
@@ -26,7 +26,7 @@ describe("panelHtml", () => {
   });
 
   it("has the elements the Flow view draws into", () => {
-    for (const id of ["flbar", "flstrip", "flbox", "flstep", "flsteps", "legend", "refreshon", "refreshnote"]) assert.ok(html.includes(`id="${id}"`), id);
+    for (const id of ["flbar", "flstrip", "flbox", "flstep", "flsteps", "legend", "formtest", "testfields", "callbox", "formfunction", "refreshon", "refreshnote"]) assert.ok(html.includes(`id="${id}"`), id);
   });
 
   it("takes every colour from the editor theme, with Dark Modern as the fallback", () => {
@@ -59,7 +59,7 @@ describe("the panel's refresh line", () => {
       acquireVsCodeApi: () => ({ postMessage: (m: unknown) => posted.push(m), getState() {}, setState() {} }),
       document: { querySelector: (s: string) => els[s] ??= el(), visibilityState: "visible" },
       window: { addEventListener: (_: string, f: typeof receive) => { receive = f; } },
-      RepomapFlow: { create: () => flow, legend: () => "", util: {} }, Date, Map, Promise,
+      RepomapForm: { create: () => ({}), mount: () => ({ draw() {} }) }, RepomapFlow: { create: () => flow, legend: () => "", util: {} }, Date, Map, Promise,
     });
     return { els, posted: () => JSON.parse(JSON.stringify(posted)), show: (status: unknown) => receive({ data: { type: "refresh", status } }) };
   }

@@ -72,7 +72,7 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     const uri = (name: string) => view.webview.asWebviewUri(vscode.Uri.joinPath(media, name)).toString();
     view.webview.html = panelHtml({
       cspSource: view.webview.cspSource, nonce: makeNonce(),
-      d3: uri("d3.min.js"), flowJs: uri("flow.js"), flowCss: uri("flow.css"), panelCss: uri("panel.css"), hostJs: uri("host.js"),
+      d3: uri("d3.min.js"), flowJs: uri("flow.js"), flowCss: uri("flow.css"), panelCss: uri("panel.css"), formJs: uri("form.js"), hostJs: uri("host.js"),
     });
     view.webview.onDidReceiveMessage((message: Message) => 
       message.type === "open" ? this.open(message.key, message.test, message.side)
