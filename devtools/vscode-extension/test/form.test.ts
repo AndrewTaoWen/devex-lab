@@ -200,3 +200,41 @@ describe("the function form", () => {
     assert.deepStrictEqual([form.test.values.n, form.fn.values.column], ["9", "4"]);
   });
 });
+
+describe("opening the forms from elsewhere", () => {
+  const FN = { callables: { data: [] }, functionOf: { data: { file: "src/b.py", name: "f" } }, callText: { data: { call: "f(1)" } },
+    functionFields: { data: { fields: [{ name: "a", value: "1", hint: "" }], call: "f(1)", edited: false } } };
+  it("a call in the map: the test form, unfolded, with that call picked", async () => {
+    const { form } = load(TEST);
+    form.show("function");
+    form.fold();
+    await form.openCall("t::a", "m.py:f", 2);
+    assert.deepStrictEqual([form.tab, form.folded, form.test.test, form.test.call.nth, form.test.values.n], ["test", false, "t::a", 2, "2"]);
+  });
+  it("a call that can't be made again: says so", async () => {
+    const { form, page } = load(TEST);
+    await form.openCall("t::a", "m.py:<module>", 1);
+    assert.match(page.testHtml(form), /can't be made again/);
+  });
+  it("a function in the editor: the function form, filled in, also when it isn't in the list", async () => {
+    const { form } = load(FN);
+    await form.openFunction("src/b.py", "f");
+    assert.deepStrictEqual([form.tab, form.fn.picked.label, form.fn.values.a, form.fn.call], ["function", "f", "1", "f(1)"]);
+  });
+  it("a call in a run you started: the function form", async () => {
+    const { form, asked } = load(FN);
+    await form.openFunctionOf("b.py:f");
+    assert.deepStrictEqual([form.tab, form.fn.picked.name, asked[0].extra], ["function", "f", { key: "b.py:f" }]);
+  });
+  it("a function that can't be called on its own: says so", async () => {
+    const { form, page } = load({ ...FN, functionOf: { data: null } });
+    await form.openFunctionOf("b.py:f");
+    assert.match(page.functionHtml(form), /f can&?.*t be called on its own/);
+  });
+  it("offers the function form when a test's call is refused, and only then", async () => {
+    const { form, page } = await picked({ ...TEST, runTest: { error: "can't call it: it uses super()" } });
+    assert.ok(!page.testHtml(form).includes("instead"));
+    await form.runTest();
+    assert.ok(page.testHtml(form).includes('data-act="instead"'));
+  });
+});

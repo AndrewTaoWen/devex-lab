@@ -66,6 +66,13 @@
         t.fields = got.data || []; t.values = initial(t.fields); t.error = got.error || "";
         changed();
       },
+      /** Opens the test form on a call in a test: what the panel's "Run with values…" does. */
+      async openCall(test, key, nth) {
+        Object.assign(form, {tab: "test", folded: false});
+        await form.setTest(test);
+        await form.pickCall(key, nth);
+        if (!t.call) { t.error = t.error || "That call can't be made again with other values."; changed(); }
+      },
       setTestValue(name, value) { t.values[name] = value; t.outcome = ""; },
       /** The values that differ from the test's; an emptied one is the test's own again. */
       changedValues() { return t.fields.filter(field => form.differs(field)).map(field => field.name); },
@@ -100,6 +107,20 @@
           Object.assign(f, {fields: got.data.fields, values: initial(got.data.fields), call: got.data.call, edited: got.data.edited});
           if (!f.edited) writing = form.write();
         }
+        changed();
+      },
+      /** Opens the function form on a function: what "run with values…" over it does. */
+      async openFunction(file, name) {
+        Object.assign(form, {tab: "function", folded: false});
+        if (!f.list) await form.loadFunctions();
+        await form.pickFunction(file, name);
+      },
+      /** The same for a function the map shows, which the forms know by its recorded key. */
+      async openFunctionOf(key) {
+        const got = await ask("functionOf", {key});
+        if (got.data) { await form.openFunction(got.data.file, got.data.name); return; }
+        Object.assign(form, {tab: "function", folded: false});
+        Object.assign(f, {picked: null, error: got.error || `${key.slice(key.indexOf(":") + 1)} can't be called on its own.`});
         changed();
       },
       setFunctionValue(name, value) { f.values[name] = value; f.outcome = ""; f.edited = false; writing = form.write(); return writing; },
@@ -148,7 +169,7 @@
     if (form.folded) return answer(t);
     return `<div class="formfields">${t.fields.map(one => field(one, t.values[one.name], `keep ${one.keep}`, testNote(form, one))).join("")}</div>` +
       `<div class="formrun"><button class="run" data-act="runTest"${t.busy ? " disabled" : ""}>${t.busy ? "Running…" : "Run with these values"}</button>` +
-      `<button data-act="reset">Reset</button><span class="note" data-note="summary">${esc(testSummary(form))}</span>${answer(t)}</div>`;
+      `<button data-act="reset">Reset</button><span class="note" data-note="summary">${esc(testSummary(form))}</span>${answer(t)}${t.error ? `<button data-act="instead">From a function instead</button>` : ""}</div>`;
   }
   /** The picked function's fields and the call they make. */
   function functionHtml(form) {
@@ -231,7 +252,7 @@
       $('#testfields [data-note="summary"]').textContent = testSummary(form);
       last.delete("#testfields");
     });
-    const runs = {runTest: () => form.runTest(), reset: () => form.reset(), runFunction: () => form.runFunction()};
+    const runs = {runTest: () => form.runTest(), reset: () => form.reset(), instead: () => form.openFunctionOf(form.test.call.key), runFunction: () => form.runFunction()};
     $("#formfunction").addEventListener("focusout", e => { if (e.target.id === "formfn") e.target.value = form.fn.picked ? form.fn.picked.label : ""; });
     $("#fnfields").addEventListener("input", e => {
       if (e.target.id === "formtext") { form.setCall(e.target.value); last.delete("#fnfields"); }

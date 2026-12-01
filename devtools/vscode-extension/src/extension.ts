@@ -3,8 +3,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { CALL_WITH_VALUES, PICK_TEST, RUN_WITH_VALUES, RecordedLenses, SHOW_FUNCTION, pickTest, runRecorded, runWithValues, runWithValuesHere } from "./editor";
-import type { Callable } from "./calls";
+import { CALL_WITH_VALUES, PICK_TEST, RUN_WITH_VALUES, RecordedLenses, SHOW_FUNCTION, pickTest, runWithValuesHere } from "./editor";
 import { FlowPanel } from "./panel";
 import { Refresher, isProjectFile, runRefresh } from "./refresh";
 
@@ -23,7 +22,6 @@ export function findRecording(): string | undefined {
 
 export function activate(context: vscode.ExtensionContext): void {
   const panel = new FlowPanel(context.extensionUri, findRecording, context.workspaceState);
-  panel.runWith = call => void runRecorded(panel, context.workspaceState, findRecording(), call);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(FlowPanel.viewId, panel, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.commands.registerCommand("repomap.showFlow", () => panel.show()),
@@ -37,9 +35,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.languages.registerHoverProvider(python, lenses),
     vscode.commands.registerCommand(SHOW_FUNCTION, (key: string, test?: string) => panel.showFunction(key, test)),
     vscode.commands.registerCommand(PICK_TEST, (key: string, tests: string[]) => pickTest(panel, key, tests)),
-    vscode.commands.registerCommand(CALL_WITH_VALUES, (file: string, f: Callable) =>
-      runWithValues(panel, context.workspaceState, findRecording(), file, f)),
-    vscode.commands.registerCommand(RUN_WITH_VALUES, () => runWithValuesHere(panel, context.workspaceState, findRecording())),
+    vscode.commands.registerCommand(CALL_WITH_VALUES, (file: string, name: string) => panel.openFunction(file, name)),
+    vscode.commands.registerCommand(RUN_WITH_VALUES, () => runWithValuesHere(panel, findRecording())),
   );
   // the panel follows the cursor to the function it is in (setting repomap.followCursor), a moment after it stops
   let pending: NodeJS.Timeout | undefined;
