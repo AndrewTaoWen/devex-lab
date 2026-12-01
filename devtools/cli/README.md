@@ -30,6 +30,7 @@ Record once, then look up a change before (or after) you make it, without runnin
 repomap record --package src/werkzeug          # traces the suite once; werkzeug: 33 s, memory in .repomap/
 repomap impact Range.range_for_length          # or path.py:LINE, or no argument for your uncommitted diff
 repomap refresh                                # after a change: re-trace only tests that run the changed files
+                                               # code that can't run (a syntax or import error) is refused: the recording stays
 repomap status
 repomap query gaps routing --public --limit 20  # also: query fn NAME, query callers NAME, query tests FILE:LINE
 repomap serve                                  # the map in your browser at http://localhost:8765
