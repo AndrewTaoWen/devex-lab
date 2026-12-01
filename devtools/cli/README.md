@@ -241,6 +241,7 @@ Whether these views actually help a newcomer is the [five-question check](werkze
 
 `record` also saves every package call each test made, in order, to `.repomap/calls.json`. Each row has the function, how deep it was nested, which call made it, a short `repr` of its arguments and return value, and the exception that left it, if any. This lets a test be replayed step by step, from its input to the final result. The code graph (`src/repomap/graph.py`, `.repomap/graph.db`) loads these rows into `test_calls` and `test_runs`.
 
+- A generator expression gets no row of its own (one inside a loop would fill the recording): the calls it makes are rows under the function that runs it.
 - `--steps N` keeps at most N rows per test (default 500; `test_runs.truncated` marks tests that hit it). `--steps 0` turns call order off.
 - `--no-values` keeps the order but no values; `--repr-len N` sets how much of each value is kept (default 300 characters; lists, dicts and tuples keep up to 20 items). `self`/`cls` keep only their type.
 - **Values come from your tests, so they can include secrets from fixtures (tokens, passwords, keys).** `.repomap/` is local data: keep it out of git and don't upload it. Use `--no-values` on suites with real credentials.
