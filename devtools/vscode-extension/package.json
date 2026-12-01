@@ -77,6 +77,11 @@
           "default": true,
           "description": "Show the function under the cursor in the Flow panel: its first call in the test shown, or in the shortest test that calls it."
         },
+        "repomap.refreshOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "After you save a Python file (autosave counts), run the tests that execute it and update the recording. This runs your tests without asking, so it is off until you switch it on."
+        },
         "repomap.codeLens": {
           "type": "boolean",
           "default": true,
