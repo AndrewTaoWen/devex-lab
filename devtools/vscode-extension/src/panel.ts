@@ -1,6 +1,7 @@
 // The Flow panel beside the terminal. The page inside it (media/host.js) asks for data by message; this side answers
 // each message with one 'repomap flow ... --json' run in the folder that holds .repomap. The panel and the editor
 // lead each other: the cursor's function is shown in the panel, and double-clicking a box opens its code.
+import type { RefreshStatus } from "./refresh";
 import * as path from "path";
 import * as vscode from "vscode";
 import { RecordedFunction, RecordedRun, runFlow } from "./cli";
@@ -23,12 +24,17 @@ export class FlowPanel implements vscode.WebviewViewProvider {
   private functions?: Promise<RecordedFunction[]>;
   private runs = new Map<string, Promise<RecordedRun>>();
   private following?: string;
+  private refresh: RefreshStatus = { state: "off", message: "" };
 
   constructor(private readonly extensionUri: vscode.Uri, private readonly root: () => string | undefined) {}
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
     const media = vscode.Uri.joinPath(this.extensionUri, "media");
+    view.webview.onDidReceiveMessage((message: RefreshMessage) => {
+      if (message.type === "refreshStatus") this.showRefresh(this.refresh);
+      else if (message.type === "refreshOnSave") void this.switchRefresh(message.on);
+    });
     view.webview.options = { enableScripts: true, localResourceRoots: [media] };
     const uri = (name: string) => view.webview.asWebviewUri(vscode.Uri.joinPath(media, name)).toString();
     view.webview.html = panelHtml({
@@ -44,6 +50,22 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     this.runs.clear();
     this.following = undefined;
     this.view?.webview.postMessage({ type: "reload" });
+  }
+
+  /** Show whether saving refreshes the recording, and how the last refresh went. */
+  showRefresh(status: RefreshStatus): void {
+    this.refresh = status;
+    this.view?.webview.postMessage({ type: "refresh", status });
+  }
+
+  /** The panel's switch: kept in the project's own settings, so other projects stay as they are. */
+  private async switchRefresh(on: boolean): Promise<void> {
+    try {
+      await vscode.workspace.getConfiguration("repomap").update("refreshOnSave", on, vscode.ConfigurationTarget.Workspace);
+    } catch (error) {
+      vscode.window.showWarningMessage(`repomap: couldn't save the setting: ${(error as Error).message}`);
+      this.showRefresh(this.refresh);
+    }
   }
 
   /** Open the panel. */
@@ -140,6 +162,7 @@ export class FlowPanel implements vscode.WebviewViewProvider {
   }
 
   private async answer(message: Exclude<Message, { type: "open" }>): Promise<void> {
+    if (!message.id) return;  // not a question (the refresh line's messages)
     const root = this.root();
     const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
     try {
@@ -153,3 +176,6 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     }
   }
 }
+
+/** What the refresh line in the panel sends. */
+type RefreshMessage = { type: "refreshStatus" } | { type: "refreshOnSave"; on: boolean };

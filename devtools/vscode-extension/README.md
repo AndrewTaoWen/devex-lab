@@ -23,6 +23,14 @@ came back, in your editor's own theme. It is the same view as `repomap serve`'s 
 - **Hover values.** Hover a function's `def` line to see the values its first recorded call took and what came
   back (or what it raised), with a link that shows that call in the panel.
 
+## Refresh on save
+
+Switch on **Refresh on save** in the panel (or **repomap.refreshOnSave**) to keep the recording current. A second after
+your last save, autosave included, it runs `repomap refresh` and `repomap graph update`: only the tests that run the
+files you changed, or the whole suite when repomap says a full re-trace is due. The panel says whether it is refreshing,
+up to date, or what went wrong. Code that can't run leaves the recording as it was. It runs your tests without asking,
+so it is off until you switch it on, and the switch is kept in the project's `.vscode/settings.json`.
+
 ## How it gets its data
 
 Nothing stays running. Each question is one short run of the repomap CLI against the recording in `.repomap/`:
@@ -70,6 +78,7 @@ itself starts only in a folder with a recording (`.repomap/graph.db`), so run `r
 |---|---|---|
 | `repomap.command` | `repomap` | How to run the CLI, e.g. `python -m repomap` or a virtualenv's `repomap`. |
 | `repomap.followCursor` | on | The panel jumps to the function under the cursor. |
+| `repomap.refreshOnSave` | off | After a save, re-trace the tests that run the changed files. Runs your tests without asking. |
 | `repomap.codeLens` | on | "N tests run this · show flow" over each recorded function, "run with values…" over every function. |
 
 ## Privacy
