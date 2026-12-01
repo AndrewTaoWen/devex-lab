@@ -44,6 +44,7 @@ When `.repomap/graph.db` or `.repomap/runs.json` changes (after `repomap record`
    code --install-extension repomap-0.1.0.vsix
    ```
    Or open this folder in VS Code and press F5 to start a window with the extension loaded.
+   Needs VS Code 1.94 or newer.
 3. Open the recorded project, then **Repomap: Show flow** from the command palette (or the Repomap tab in the panel).
 
 If repomap isn't on your `PATH`, set **repomap.command**, e.g. `python -m repomap` or

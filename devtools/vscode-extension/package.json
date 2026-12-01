@@ -7,7 +7,7 @@
   "private": true,
   "license": "UNLICENSED",
   "engines": {
-    "vscode": "^1.95.0"
+    "vscode": "^1.94.0"
   },
   "categories": [
     "Testing",
@@ -110,7 +110,7 @@
   "devDependencies": {
     "@types/mocha": "10.0.10",
     "@types/node": "20.17.10",
-    "@types/vscode": "1.95.0",
+    "@types/vscode": "1.94.0",
     "@vscode/vsce": "3.6.0",
     "mocha": "10.8.2",
     "typescript": "5.9.3"
