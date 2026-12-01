@@ -48,12 +48,30 @@ export function splitCommand(command: string): string[] {
   return words.length ? words : ["repomap"];
 }
 
+/** What 'repomap call SPEC --json' prints: the run's name in the Flow list and what the call gave back. */
+export interface CallResult {
+  name: string;
+  steps: number;
+  truncated: boolean;
+  result: { returned?: { type: string; repr: string | null }; raised?: string };
+}
+
 /** Runs 'repomap flow ACTION [TEST] --json' in the folder that holds .repomap and returns the parsed output. The
  *  error says what to do: install repomap, point the setting at it, or record the tests first. */
 export function runFlow<T>(command: string, cwd: string, action: "tests" | "run" | "functions", test?: string,
                            exec: Exec = execFile as unknown as Exec): Promise<T> {
+  return runRepomap<T>(command, cwd, ["flow", action, ...(test ? [test] : []), "--json"], exec);
+}
+
+/** Runs 'repomap call SPEC --json': traces one call with the values in SPEC ('path/to/file.py:func(1, "x")') and
+ *  saves it as a run the Flow panel can show. */
+export function runCall(command: string, cwd: string, spec: string, exec: Exec = execFile as unknown as Exec): Promise<CallResult> {
+  return runRepomap<CallResult>(command, cwd, ["call", spec, "--json"], exec);
+}
+
+function runRepomap<T>(command: string, cwd: string, rest: string[], exec: Exec): Promise<T> {
   const [program, ...first] = splitCommand(command);
-  const args = [...first, "flow", action, ...(test ? [test] : []), "--json"];
+  const args = [...first, ...rest];
   return new Promise((resolve, reject) => {
     exec(program, args, { cwd, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {

@@ -94,7 +94,10 @@
     const message = event.data;
     if (message.id && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); return; }
     if (message.type === "goTo") { goTo(message.key, message.tests, message.switchTest); return; }
-    if (message.type === "reload") { state.tests = null; state.run = null; problem = ""; flow.reset(); render(); }
+    if (message.type === "reload") {
+      if (message.test) vscode.setState({test: message.test});  // a run you just started: show it once the list is back
+      state.tests = null; state.run = null; problem = ""; flow.reset(); render();
+    }
   });
 
   render();

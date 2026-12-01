@@ -5,6 +5,8 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { RecordedFunction, RecordedRun, runFlow } from "./cli";
 import { definitionLine, functionAt, relativePath, testLocation } from "./follow";
+
+const isCall = (test: string) => test.startsWith("call::");
 import { makeNonce, panelHtml } from "./webview";
 
 type Message =
@@ -71,6 +73,14 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     setTimeout(() => this.view?.webview.postMessage({ type: "goTo", key, tests, switchTest: Boolean(test) }), this.view ? 0 : 500);
   }
 
+  /** Open the panel on a run you started ('repomap call'), after re-reading the list it was just added to. */
+  async showRun(name: string): Promise<void> {
+    this.runs.delete(name);
+    await this.show();
+    this.following = undefined;
+    setTimeout(() => this.view?.webview.postMessage({ type: "reload", test: name }), this.view ? 0 : 500);
+  }
+
   /** One test's recorded calls, read once per recording. */
   recordedRun(test: string): Promise<RecordedRun> | undefined {
     const root = this.root();
@@ -98,7 +108,7 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     try {
       let file: string, line = 0;
       if (key === "test") {
-        if (!test) return;
+        if (!test || isCall(test)) return;  // a run you started has no test to open
         const where = testLocation(test);
         file = path.join(root, where.file);
         line = definitionLine((await vscode.workspace.openTextDocument(file)).getText(), where.name);

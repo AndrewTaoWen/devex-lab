@@ -14,6 +14,10 @@ came back, in your editor's own theme. It is the same view as `repomap serve`'s 
 - **Open the code.** Double-click a box to open that function at its first line ("the test" box opens the test).
 - **Lenses.** Above each function a recorded test calls: "3 tests run this" (pick one to follow) and "show flow"
   (its first call in the shortest of them). Turn them off with **repomap.codeLens**.
+- **Run with values.** "run with values…" over every function (tested or not) asks for a call, starting from its
+  parameter names (`parse_due(text, today)`, `TaskStore().add(title, due=None)`). repomap traces it with
+  `repomap call` and the panel opens on it as "your call", with every value along the way. The last call you ran on a
+  function is offered next time. Runs never count as tests.
 - **Hover values.** Hover a function's `def` line to see the values its first recorded call took and what came
   back (or what it raised), with a link that shows that call in the panel.
 
@@ -23,9 +27,11 @@ Nothing stays running. Each question is one short run of the repomap CLI against
 
 - `repomap flow tests --json` for the test picker,
 - `repomap flow run TEST --json` for one test's calls and values,
-- `repomap flow functions --json` for the Function box.
+- `repomap flow functions --json` for the Function box,
+- `repomap call FILE:EXPRESSION --json` for "run with values…".
 
-When `.repomap/graph.db` changes (after `repomap record` and `repomap graph update`), the panel reloads.
+When `.repomap/graph.db` or `.repomap/runs.json` changes (after `repomap record`, `repomap graph update` or a
+`repomap call` in a terminal), the panel reloads.
 
 ## Try it
 
@@ -55,7 +61,7 @@ panel page). `media/flow.js`, `media/flow.css` and `media/d3.min.js` are copies:
 |---|---|---|
 | `repomap.command` | `repomap` | How to run the CLI, e.g. `python -m repomap` or a virtualenv's `repomap`. |
 | `repomap.followCursor` | on | The panel jumps to the function under the cursor. |
-| `repomap.codeLens` | on | "N tests run this · show flow" over each recorded function. |
+| `repomap.codeLens` | on | "N tests run this · show flow" over each recorded function, "run with values…" over every function. |
 
 ## Privacy
 

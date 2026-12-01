@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { Exec, runFlow, splitCommand } from "../src/cli";
+import { Exec, runCall, runFlow, splitCommand } from "../src/cli";
 
 // a fake execFile that records what was run and answers with the given output
 function fakeExec(answer: { error?: Error & { code?: string }; stdout?: string; stderr?: string }, seen: string[][]): Exec {
@@ -43,5 +43,19 @@ describe("runFlow", () => {
   it("explains output that isn't JSON instead of throwing a parse error", async () => {
     await assert.rejects(runFlow("repomap", "/repo", "tests", undefined, fakeExec({ stdout: "Traceback ..." }, [])),
       /isn't JSON: Traceback/);
+  });
+});
+
+describe("runCall", () => {
+  it("runs 'repomap call SPEC --json' and returns the run's name and result", async () => {
+    const seen: string[][] = [];
+    const call = await runCall("repomap", "/repo", "src/taskboard/forms.py:parse_due('x', date.today())",
+      fakeExec({ stdout: '{"name": "call::taskboard.forms:parse_due(\'x\', date.today())", "steps": 1, "truncated": false, "result": {"raised": "FormError: x"}}' }, seen));
+    assert.deepStrictEqual(seen, [["repomap", "call", "src/taskboard/forms.py:parse_due('x', date.today())", "--json"]]);
+    assert.strictEqual(call.result.raised, "FormError: x");
+  });
+  it("passes on the CLI's message when the call can't be made", async () => {
+    await assert.rejects(runCall("repomap", "/repo", "x.py:f(", fakeExec({ error: new Error("exit 1"), stderr: "repomap call: 'f(' is not a Python expression\n" }, [])),
+      /is not a Python expression/);
   });
 });
