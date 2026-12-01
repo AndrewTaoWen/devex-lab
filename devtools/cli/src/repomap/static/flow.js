@@ -141,9 +141,90 @@
       `<span>Each box is a function, further right means deeper in the calls. Press Play, or click a box or a line in the list</span>`;
   }
 
+  // The list under the Test and Function boxes. The browser's own <datalist> opens in the wrong place inside a VS Code
+  // panel, and hides every name but the one already in the box. Clicking a box lists everything; typing narrows it to
+  // the names that contain every word typed; arrows and Enter pick, Escape puts the box back as it was.
+  const COMBO = `role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="flmenu" autocomplete="off" spellcheck="false"`;
+  function createMenu(bar, {items, pick}) {
+    const box = document.createElement("div");
+    box.id = "flmenu"; box.className = "flmenu"; box.hidden = true;
+    box.setAttribute("role", "listbox");
+    document.body.append(box);
+    let input = null, before = "", shown = [], active = -1;
+
+    function open(target, words) {
+      if (input !== target) { close(); input = target; before = target.value; }
+      shown = items(input.id).filter(item => words.every(word => item.value.toLowerCase().includes(word)));
+      box.innerHTML = shown.map((item, k) => `<div role="option" id="flopt${k}" data-k="${k}"><span>${esc(item.value)}</span><span class="note">${esc(item.note)}</span></div>`).join("") ||
+        `<div class="note">nothing matches</div>`;
+      box.hidden = false;
+      const at = input.getBoundingClientRect(), below = innerHeight - at.bottom - 8, above = at.top - 8, up = below < 120 && above > below;
+      box.style.minWidth = at.width + "px";
+      box.style.maxHeight = Math.min(320, Math.max(48, up ? above : below)) + "px";
+      box.style.left = Math.max(4, Math.min(at.left, innerWidth - box.offsetWidth - 4)) + "px";
+      box.style.top = (up ? at.top - box.offsetHeight - 2 : at.bottom + 2) + "px";
+      input.setAttribute("aria-expanded", "true");
+      mark(words.length ? 0 : shown.findIndex(item => item.value === before));
+    }
+    function mark(k) {
+      active = shown.length ? Math.min(k, shown.length - 1) : -1;
+      for (const row of box.children) {
+        row.classList.toggle("on", +row.dataset.k === active);
+        row.setAttribute("aria-selected", String(+row.dataset.k === active));
+      }
+      if (active < 0) { input.removeAttribute("aria-activedescendant"); return; }
+      input.setAttribute("aria-activedescendant", "flopt" + active);
+      box.children[active].scrollIntoView({block: "nearest"});
+    }
+    function close() {
+      if (!input) return;
+      box.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+      input = null;
+    }
+    function choose(k) {
+      const {id} = input, value = shown[k].value;
+      input.value = value;
+      close();
+      pick(id, value);
+    }
+    const isBox = target => target.matches && target.matches('[role="combobox"]');
+    const words = text => text.toLowerCase().split(/\s+/).filter(Boolean);
+    bar.addEventListener("click", e => { if (isBox(e.target) && input !== e.target) { open(e.target, []); e.target.select(); } });
+    bar.addEventListener("input", e => { if (isBox(e.target)) open(e.target, words(e.target.value)); });
+    bar.addEventListener("focusout", close);
+    bar.addEventListener("keydown", e => {
+      if (!isBox(e.target)) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!input) open(e.target, []);
+        else mark(Math.max(0, active + (e.key === "ArrowDown" ? 1 : -1)));
+      } else if (e.key === "Enter" && input && active >= 0) { e.preventDefault(); choose(active); }
+      else if (e.key === "Escape" && input) { e.preventDefault(); input.value = before; close(); }
+    });
+    // keep the focus in the box while the list is clicked or scrolled
+    box.addEventListener("mousedown", e => e.preventDefault());
+    box.addEventListener("click", e => { const row = e.target.closest("[data-k]"); if (row && input) choose(+row.dataset.k); });
+    addEventListener("resize", close);
+    addEventListener("scroll", e => { if (e.target !== box && e.target === document) close(); }, true);
+    return {close};
+  }
+
   function create(el, host) {
     const FL = {step: 0, timer: null, cache: null, find: "", findNote: "", jumpTo: null, nodeSel: null, edgeSel: null};
     const S = host.state;
+
+    const menu = createMenu(el.bar, {
+      items: id => id === "fltest" ? (S.tests || []).map(([name, k]) => ({value: name, note: `${k} call${k === 1 ? "" : "s"}`}))
+        : host.functions().map(([name]) => ({value: name, note: ""})),
+      pick: (id, value) => id === "fltest" ? pickTest(value) : find(value),
+    });
+
+    function pickTest(name) {
+      if (name === S.test || !S.tests || !S.tests.some(([test]) => test === name)) return;
+      stop(); FL.findNote = ""; FL.find = ""; host.loadRun(name);
+    }
 
     function draw() {
       if (typeof d3 === "undefined") { el.box.innerHTML = `<p class="note" style="padding:10px">The graph library did not load.</p>`; return; }
@@ -159,11 +240,10 @@
         build();
         if (FL.jumpTo) { const k = steps.findIndex(st => st.unit === FL.jumpTo); if (k >= 0) FL.step = k; FL.jumpTo = null; }
       }
+      menu.close();
       const {steps} = FL.cache, n = steps.length, step = Math.min(FL.step, Math.max(n - 1, 0));
-      el.bar.innerHTML = `<label>Test <input id="fltest" list="fltests" value="${esc(S.test || "")}" aria-label="Test to follow"></label>
-        <datalist id="fltests">${S.tests.map(([name, k]) => `<option value="${esc(name)}">${k} calls</option>`).join("")}</datalist>
-        <label>Function <input id="flfind" list="flfns" placeholder="find a function" aria-label="Find a function and jump to its first call" value="${esc(FL.find || "")}"></label>
-        <datalist id="flfns">${host.functions().map(([name]) => `<option value="${esc(name)}">`).join("")}</datalist>
+      el.bar.innerHTML = `<label>Test <input id="fltest" ${COMBO} value="${esc(S.test || "")}" aria-label="Test to follow"></label>
+        <label>Function <input id="flfind" ${COMBO} placeholder="find a function" aria-label="Find a function and jump to its first call" value="${esc(FL.find || "")}"></label>
         <span class="row"><button id="flback" aria-label="Previous call">Back</button><button id="flplay" class="primary">${FL.timer ? "Pause" : "Play"}</button><button id="flnext" aria-label="Next call">Next</button></span>
         <span class="note">call ${n ? step + 1 : 0} of ${n}${S.run.truncated ? " · recording stopped at the cap on steps per test" : ""}${FL.findNote ? " · " + esc(FL.findNote) : ""}</span>`;
       style(step);
@@ -268,7 +348,7 @@
     });
     el.bar.addEventListener("change", e => {
       // the bar is redrawn on every step, and dropping a focused box fires 'change' again: act only on a new value
-      if (e.target.id === "fltest" && e.target.value !== S.test && S.tests && S.tests.some(([name]) => name === e.target.value)) { stop(); FL.findNote = ""; FL.find = ""; host.loadRun(e.target.value); }
+      if (e.target.id === "fltest") pickTest(e.target.value);
       if (e.target.id === "flfind" && e.target.value.trim() !== FL.find) find(e.target.value.trim());
     });
     // the ▸ on a line opens it to show every value of that call in full; ▾ closes it again
