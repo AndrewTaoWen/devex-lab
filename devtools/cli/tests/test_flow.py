@@ -45,6 +45,19 @@ def test_add_task_flow_shows_the_form_reaching_the_parser(task_server):
     assert report["arrows"] >= len(report["boxes"]) - 1
 
 
+def test_the_test_list_opens_under_its_box(task_server):
+    """Clicking the Test box lists every recorded test right under it, whatever the box holds. Typing narrows the list
+    to names with every word typed; Escape puts the box back; Enter or a click picks."""
+    report = page_check(task_server, "flowlist", "bad date")
+    assert len(report["all"]) == 14 and report["before"] in report["all"]
+    assert report["under"] == [0, 2]
+    bad_date = "tests/test_app.py::test_bad_date_is_refused"
+    assert report["matching"] == [bad_date] and report["before"] != bad_date
+    assert report["escaped"] == [report["before"], True]
+    assert report["picked"] == [bad_date, True]
+    assert report["clicked"] == [report["before"], True]
+
+
 def test_find_a_function_and_see_whole_values(task_server):
     """Finding TaskStore.in_order in the test that orders the list lands on its first call. The panel lists every
     task that went in and came back, one per line and uncut, so the order can be compared; the ▸ on its line opens

@@ -6,6 +6,8 @@
 //   replay TEST N  replay TEST, press Next N times: the current call's text, the lit cell and the tree
 //   flow TEST N    the view a fresh page opens on; then follow TEST in the Flow view, press Next N times: the
 //                  boxes and arrows, the current box, the values on its arrow and the list of calls
+//   flowlist WORDS  open the Test box's list, narrow it to WORDS, leave with Escape, then open it and pick the first
+//                  match with Enter: what was listed and where, and the test shown after each
 //   flowfind TEST FUNCTION   follow TEST, find FUNCTION by name, then open its line in the list: where it landed,
 //                  the note, and the whole values shown in the panel and in the opened line
 const {chromium} = require("playwright");
@@ -17,6 +19,35 @@ const {chromium} = require("playwright");
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto(url);
+  if (view === "flowlist") {
+    await page.waitForSelector(".fln title", {state: "attached", timeout: 20000});
+    const rows = () => page.$$eval("#flmenu [data-k] span:first-child", els => els.map(e => e.textContent));
+    const value = () => page.$eval("#fltest", e => e.value);
+    const closed = () => page.$eval("#flmenu", e => e.hidden);
+    const report = {errors, before: await value()};
+    await page.click("#fltest");
+    report.all = await rows();
+    report.under = await page.evaluate(() => {
+      const list = document.querySelector("#flmenu").getBoundingClientRect(), box = document.querySelector("#fltest").getBoundingClientRect();
+      return [Math.round(list.left - box.left), Math.round(list.top - box.bottom)];
+    });
+    await page.keyboard.type(key);
+    report.matching = await rows();
+    await page.keyboard.press("Escape");
+    report.escaped = [await value(), await closed()];
+    await page.click("#fltest");
+    await page.keyboard.type(key);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(k => document.querySelector(".fln title") && document.querySelector(".fln title").textContent === k, report.matching[0]);
+    report.picked = [await value(), await closed()];
+    await page.click("#fltest");
+    await page.click(`#flmenu [data-k="${report.all.indexOf(report.before)}"]`);
+    await page.waitForFunction(k => document.querySelector(".fln title") && document.querySelector(".fln title").textContent === k, report.before);
+    report.clicked = [await value(), await closed()];
+    console.log(JSON.stringify(report));
+    await browser.close();
+    return;
+  }
   if (view === "flowfind") {
     await page.waitForSelector("#fltest", {timeout: 20000});
     await page.fill("#fltest", key);

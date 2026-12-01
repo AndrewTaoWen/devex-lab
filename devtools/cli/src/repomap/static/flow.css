@@ -33,6 +33,14 @@
 .fle.cur text.ret { fill: var(--add); }
 .fle.cur text.arg { fill: var(--var); }
 .fle.cur text.err { fill: var(--un); }
+/* the list under the Test and Function boxes */
+.flmenu { position: fixed; z-index: 30; overflow: auto; max-width: calc(100vw - 8px); padding: 2px 0; border: 1px solid var(--line); border-radius: 2px; background: var(--panel); color: var(--fg); box-shadow: 0 4px 14px rgb(0 0 0 / .3); font: 12px var(--mono); }
+.flmenu[hidden] { display: none; }
+.flmenu > div { display: flex; justify-content: space-between; gap: 16px; padding: 3px 8px; white-space: nowrap; }
+.flmenu [data-k] { cursor: pointer; }
+.flmenu [data-k] > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.flmenu [data-k]:hover { background: var(--accent-soft); }
+.flmenu .on, .flmenu .on:hover { background: var(--cur-soft); }
 .flsteps { position: relative; margin: 0; padding: 6px 0; list-style: none; border: 1px solid var(--line); border-radius: 2px; background: var(--panel); max-height: 260px; overflow: auto; }
 .flsteps li { display: grid; grid-template-columns: 1.4em 2.2em 1fr; gap: 4px; padding: 2px 10px; font: 12px var(--mono); cursor: pointer; white-space: nowrap; }
 .flsteps li:hover { background: var(--bg); }
