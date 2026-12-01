@@ -1,14 +1,22 @@
 // The Flow panel beside the terminal. The page inside it (media/host.js) asks for data by message; this side answers
-// each message with one 'repomap flow ... --json' run in the folder that holds .repomap.
+// each message with one 'repomap flow ... --json' run in the folder that holds .repomap. The panel and the editor
+// lead each other: the cursor's function is shown in the panel, and double-clicking a box opens its code.
+import * as path from "path";
 import * as vscode from "vscode";
-import { runFlow } from "./cli";
+import { RecordedFunction, runFlow } from "./cli";
+import { definitionLine, functionAt, relativePath, testLocation } from "./follow";
 import { makeNonce, panelHtml } from "./webview";
 
-type Ask = { id: number; type: "tests" | "functions" } | { id: number; type: "run"; test: string };
+type Message =
+  | { id: number; type: "tests" | "functions" }
+  | { id: number; type: "run"; test: string }
+  | { type: "open"; key: string; test: string | null };
 
 export class FlowPanel implements vscode.WebviewViewProvider {
   static readonly viewId = "repomap.flow";
   private view?: vscode.WebviewView;
+  private functions?: Promise<RecordedFunction[]>;
+  private following?: string;
 
   constructor(private readonly extensionUri: vscode.Uri, private readonly root: () => string | undefined) {}
 
@@ -21,11 +29,13 @@ export class FlowPanel implements vscode.WebviewViewProvider {
       cspSource: view.webview.cspSource, nonce: makeNonce(),
       d3: uri("d3.min.js"), flowJs: uri("flow.js"), flowCss: uri("flow.css"), panelCss: uri("panel.css"), hostJs: uri("host.js"),
     });
-    view.webview.onDidReceiveMessage((message: Ask) => this.answer(message));
+    view.webview.onDidReceiveMessage((message: Message) => message.type === "open" ? this.open(message.key, message.test) : this.answer(message));
   }
 
   /** Re-read the recording, e.g. after 'repomap record' or 'repomap graph update' changed .repomap/graph.db. */
   reload(): void {
+    this.functions = undefined;
+    this.following = undefined;
     this.view?.webview.postMessage({ type: "reload" });
   }
 
@@ -34,12 +44,58 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     await vscode.commands.executeCommand(`${FlowPanel.viewId}.focus`);
   }
 
-  private async answer(message: Ask): Promise<void> {
+  /** Show the cursor's function in the panel: its first call in the test shown, or in the shortest test that calls
+   *  it. Moving inside the same function does nothing, so stepping through its calls isn't interrupted. */
+  async follow(document: vscode.TextDocument, line: number): Promise<void> {
+    const root = this.root();
+    if (!this.view?.visible || !root) return;
+    const file = relativePath(root, document.uri.fsPath);
+    if (!file) return;
+    const found = functionAt(await this.recordedFunctions(root).catch(() => []), file, line + 1);
+    if (!found || found.key === this.following) return;
+    this.following = found.key;
+    this.view.webview.postMessage({ type: "goTo", key: found.key, tests: found.tests });
+  }
+
+  private recordedFunctions(root: string): Promise<RecordedFunction[]> {
+    const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
+    this.functions ??= runFlow<RecordedFunction[]>(command, root, "functions");
+    this.functions.catch(() => { this.functions = undefined; });  // try again next time
+    return this.functions;
+  }
+
+  /** Open a box's code: a function at its first line, or the test at its 'def'. */
+  private async open(key: string, test: string | null): Promise<void> {
+    const root = this.root();
+    if (!root) return;
+    try {
+      let file: string, line = 0;
+      if (key === "test") {
+        if (!test) return;
+        const where = testLocation(test);
+        file = path.join(root, where.file);
+        line = definitionLine((await vscode.workspace.openTextDocument(file)).getText(), where.name);
+      } else {
+        const found = (await this.recordedFunctions(root)).find(f => f.key === key);
+        if (!found) return;
+        file = path.join(root, found.path);
+        line = found.start - 1;
+      }
+      this.following = key;  // opening it moves the cursor there: don't jump the panel back to its first call
+      const position = new vscode.Position(line, 0);
+      await vscode.window.showTextDocument(vscode.Uri.file(file), { selection: new vscode.Range(position, position), preserveFocus: false });
+    } catch (error) {
+      vscode.window.showWarningMessage(`repomap: couldn't open ${key === "test" ? test : key}: ${(error as Error).message}`);
+    }
+  }
+
+  private async answer(message: Exclude<Message, { type: "open" }>): Promise<void> {
     const root = this.root();
     const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
     try {
       if (!root) throw new Error("No folder in this workspace has a .repomap recording. Run 'repomap record', then 'repomap graph update'.");
-      const data = await runFlow(command, root, message.type, message.type === "run" ? message.test : undefined);
+      const data = message.type === "functions" ? await this.recordedFunctions(root)
+        : await runFlow(command, root, message.type, message.type === "run" ? message.test : undefined);
       this.view?.webview.postMessage({ id: message.id, data });
     } catch (error) {
       this.view?.webview.postMessage({ id: message.id, error: (error as Error).message });

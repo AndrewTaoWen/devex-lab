@@ -1,11 +1,17 @@
 # repomap for VS Code
 
-**Status: in progress.** The Flow panel works; following the cursor, CodeLens and hover values come next
+**Status: in progress.** The Flow panel and following the cursor work; CodeLens and hover values come next
 ([plan](https://claude.ai/artifact/CqFjAMVuVhKfzpyVVKyDdN)).
 
 A **Flow** panel next to the terminal follows one test's calls as boxes and arrows, with the values that went in and
 came back, in your editor's own theme. It is the same view as `repomap serve`'s Flow page (both load
 `devtools/cli/src/repomap/static/flow.js`).
+
+## Panel and editor lead each other
+
+- **Follow the cursor.** Put the cursor in a function and the panel jumps to its first call, in the test shown or,
+  if that test never calls it, in the shortest recorded test that does. Turn it off with **repomap.followCursor**.
+- **Open the code.** Double-click a box to open that function at its first line ("the test" box opens the test).
 
 ## How it gets its data
 

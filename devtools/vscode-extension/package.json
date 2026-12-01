@@ -56,6 +56,11 @@
           "type": "string",
           "default": "repomap",
           "description": "How to run the repomap CLI, e.g. 'repomap' or 'python -m repomap' or a path to a virtualenv's repomap."
+        },
+        "repomap.followCursor": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the function under the cursor in the Flow panel: its first call in the test shown, or in the shortest test that calls it."
         }
       }
     }
