@@ -30,6 +30,9 @@
   repomap call     MODULE:EXPRESSION [--json]
         Trace one function call with values you choose, e.g. "taskboard.forms:parse_due('next week', date.today())",
         and save it in .repomap/runs.json so the Flow view can follow it next to the tests. Runs never count as tests.
+  repomap trace    [--steps 2000] [--json] -- CMD
+        Trace a Python command (python script.py ARGS, python -m MODULE ARGS, or an installed Python command) and
+        save it in .repomap/runs.json, like 'call'.
   repomap serve    [--port 8765] [--open] [--export FILE.html]
         Open the map in a browser at a localhost link: modules and functions coloured by how many tests
         run them, a function's callers, callees and recorded values, and the impact of your uncommitted
@@ -796,7 +799,7 @@ def ui_replay(test=None):
     saved by 'repomap call'; with one, its calls in order (repomap.graph.test_calls) and whether the recording was cut
     short."""
     from . import graph, runs
-    if test is not None and test.startswith(runs.PREFIX):
+    if test is not None and test.startswith(runs.PREFIXES):
         return runs.replay(test) or dict(test=test, steps=0, truncated=False, rows=[], call_seq=None, teardown_seq=None)
     if not graph.DB.exists():
         return (runs.listing() or None) if test is None else None
@@ -869,6 +872,30 @@ def call(a):
     outcome = f"raised {result['raised']}" if "raised" in result else f"returned {result['returned']['repr']}"
     print(f"{run['expr']} {outcome}")
     print(f"Recorded {run['steps']} calls{' (cut at the cap)' if run['truncated'] else ''} in {runs.RUNS}. "
+          f"It is first in the Flow view's test list, as {run['name']}")
+    return run
+
+
+def trace_command(a):
+    """'repomap trace -- CMD': trace a Python command or script and save it as a run for the Flow view
+    (repomap.runs)."""
+    import shlex
+    from . import runs
+    memory = json.loads(MEM.read_text()) if MEM.exists() else \
+        dict(package=guess_package(), python=guess_python(), trace_opts={})
+    if a.package:
+        memory["package"] = a.package.rstrip("/")
+    memory["trace_opts"] = {**memory.get("trace_opts", {}), "steps": a.steps}
+    run = runs.command(a.command, memory, trace)
+    result = run["result"]
+    if a.json:
+        print(json.dumps(dict(name=run["name"], steps=run["steps"], truncated=run["truncated"], result=result)))
+        return run
+    if result.get("output"):
+        print(result["output"].rstrip())
+    outcome = f"raised {result['raised']}" if "raised" in result else f"exited with {result['exit']}"
+    print(f"\n{shlex.join(run['command'])} {outcome}. Recorded {run['steps']} calls"
+          f"{f' (kept the first {a.steps}; raise --steps for more)' if run['truncated'] else ''} in {runs.RUNS}. "
           f"It is first in the Flow view's test list, as {run['name']}")
     return run
 
@@ -1027,6 +1054,12 @@ def main():
                    "date(2026, 11, 25))\"")
     c.add_argument("--package", default=None, help="the package to trace (default: the recorded one, or a guess)")
     c.add_argument("--json", action="store_true")
+    t = sub.add_parser("trace", help="trace a Python command or script, to follow in the Flow view")
+    t.add_argument("command", nargs=argparse.REMAINDER, help="after '--': python script.py ARGS, python -m MODULE "
+                   "ARGS, or an installed Python command")
+    t.add_argument("--steps", type=int, default=2000, help="calls kept, in order (default 2000)")
+    t.add_argument("--package", default=None, help="the package to trace (default: the recorded one, or a guess)")
+    t.add_argument("--json", action="store_true")
     v = sub.add_parser("serve")
     v.add_argument("--port", type=int, default=8765)
     v.add_argument("--host", default="127.0.0.1")
@@ -1049,6 +1082,9 @@ def main():
         flow(a)
     elif a.cmd == "call":
         call(a)
+    elif a.cmd == "trace":
+        a.command = a.command[1:] if a.command[:1] == ["--"] else a.command
+        trace_command(a)
     elif a.cmd == "graph":
         {"update": graph_update, "show": graph_show, "metrics": graph_metrics, "landmarks": graph_landmarks,
          "groups": graph_groups}[a.action](a)

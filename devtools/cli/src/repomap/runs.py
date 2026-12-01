@@ -1,7 +1,8 @@
-"""Runs you start yourself: one function call with values you choose ('repomap call'), recorded the same way a test is,
-so the Flow view can follow it.
+"""Runs you start yourself, recorded the same way a test is, so the Flow view can follow them: one function call with
+values you choose ('repomap call'), or a whole Python command or script ('repomap trace').
 
   repomap call "taskboard.forms:parse_due('next week', date(2026, 11, 25))"
+  repomap trace -- python scripts/import_tasks.py tasks.csv
 
 The part before ':' is the module (or its file, 'taskboard/forms.py'); after it, any Python expression, evaluated with
 that module's names in scope, plus its top package (so 'taskboard.store.TaskStore()' works from any module) and date,
@@ -10,6 +11,10 @@ saves the calls in .repomap/runs.json under 'call::MODULE:EXPR'. Runs are kept a
 count as tests for impact, test picking, lenses or metrics, and recording or updating the graph leaves them alone.
 Calling the same expression again replaces its run.
 
+'repomap trace -- CMD' runs a Python script ('python x.py ...', or just 'x.py ...'), a module ('python -m pkg ...') or an
+installed Python command (a console script such as 'flask ...') inside one traced test, with sys.argv set to CMD, and
+saves it under 'run::CMD' with its exit code and the last of its output.
+
 Like calls.json, runs.json holds the values that went in and came back. It is local data, don't commit it.
 """
 import json, os, re, sys, tempfile, time
@@ -17,6 +22,8 @@ from pathlib import Path
 
 RUNS = Path(".repomap/runs.json")
 PREFIX = "call::"
+COMMAND_PREFIX = "run::"
+PREFIXES = (PREFIX, COMMAND_PREFIX)
 
 # the module is imported while pytest collects the file, so its import-time code stays out of the recorded calls
 TEST_FILE = '''import datetime as _datetime, importlib as _importlib, json as _json, reprlib as _reprlib
@@ -36,6 +43,60 @@ def test_run():
     with open({result_path!r}, "w") as out:
         _json.dump(result, out)
 '''
+
+
+COMMAND_FILE = '''import contextlib as _contextlib, io as _io, json as _json, os as _os, runpy as _runpy, sys as _sys
+
+def test_run():
+    _sys.argv = {argv!r}
+    output = _io.StringIO()
+    try:
+        with _contextlib.redirect_stdout(output), _contextlib.redirect_stderr(output):
+            if {module!r}:
+                _runpy.run_module({module!r}, run_name="__main__", alter_sys=True)
+            else:
+                _sys.path.insert(0, _os.path.dirname(_os.path.abspath({script!r})))
+                _runpy.run_path({script!r}, run_name="__main__")
+        result = {{"exit": 0}}
+    except SystemExit as stop:
+        if isinstance(stop.code, str):
+            output.write(stop.code + "\\n")
+        result = {{"exit": stop.code if isinstance(stop.code, int) else (1 if stop.code else 0)}}
+    except Exception as error:
+        result = {{"raised": f"{{type(error).__name__}}: {{error}}"[:300]}}
+    result["output"] = output.getvalue()[-2000:]
+    with open({result_path!r}, "w") as out:
+        _json.dump(result, out)
+'''
+
+
+def parse_command(argv):
+    """CMD -> (module, script, argv as the program sees it). 'python -m pkg a' runs a module; 'python x.py a' or 'x.py a'
+    a script; any other word an installed Python command found on PATH (its console script)."""
+    import shutil
+    words = list(argv)
+    if words and re.fullmatch(r"python[\d.]*(\.exe)?", Path(words[0]).name):
+        words = words[1:]
+    if not words:
+        sys.exit("repomap trace needs a command after '--', e.g. repomap trace -- python scripts/demo.py")
+    if words[0] == "-m":
+        if len(words) < 2:
+            sys.exit("repomap trace: '-m' needs a module name")
+        return words[1], "", [words[1], *words[2:]]
+    script = words[0]
+    if not script.endswith(".py") and not Path(script).is_file():
+        found = shutil.which(script)
+        try:
+            first = Path(found).read_bytes()[:200] if found else b""
+        except OSError:
+            first = b""
+        if not (first.startswith(b"#!") and b"python" in first.splitlines()[0]):
+            sys.exit(f"repomap trace: {script!r} isn't a Python script or an installed Python command. "
+                     f"Only Python runs can be traced.")
+        script = found
+    if not Path(script).is_file():
+        sys.exit(f"repomap trace: no such script {script!r}")
+    return "", script, [script, *words[1:]]
 
 
 def parse(spec, package=None):
@@ -70,28 +131,46 @@ def save(runs):
     RUNS.write_text(json.dumps(runs, separators=(",", ":")))
 
 
-def call(spec, memory, trace):
-    """Trace one call and save it as a run. memory gives the package, interpreter and trace options; trace is
-    repomap.cli.trace. Returns the saved run with its name, the expression's result and how many calls it made."""
-    module, expr = parse(spec, memory["package"])
-    name = f"{PREFIX}{module}:{expr}"
+def _record(name, source, memory, trace, fail, **details):
+    """Trace a one-test file written from source (a template that takes result_path) and save the run as name."""
     with tempfile.TemporaryDirectory() as folder:
         result_path = os.path.join(folder, "result.json")
-        test_file = Path(folder) / "test_repomap_call.py"
-        test_file.write_text(TEST_FILE.format(module=module, package=module.split(".")[0], expr=expr,
-                                                result_path=result_path))
+        test_file = Path(folder) / "test_repomap_run.py"
+        test_file.write_text(source(result_path))
         raw = trace(memory, [str(test_file)], Path(folder) / "map.json")
         try:
             result = json.loads(Path(result_path).read_text())
-        except (OSError, ValueError):  # the test file never ran: the module failed to import
-            sys.exit(f"repomap call: could not import {module} with {memory['python']}. Check the name, or pass "
-                     f"--package if the code lives somewhere repomap didn't guess.")
+        except (OSError, ValueError):  # the test never ran, e.g. the module failed to import
+            sys.exit(fail)
     recorded = next(iter(raw.get("calls", {}).values()), None) or {"steps": 0, "truncated": False, "rows": []}
-    run = dict(recorded, spec=spec, module=module, expr=expr, result=result, made=time.time())
+    run = dict(recorded, **details, result=result, made=time.time())
     runs = load()
     runs[name] = run
     save(runs)
     return dict(run, name=name)
+
+
+def command(argv, memory, trace):
+    """Trace a Python command and save it as a run, like call()."""
+    import shlex
+    module, script, program_argv = parse_command(argv)
+    name = COMMAND_PREFIX + shlex.join(argv)
+    return _record(name, lambda result_path: COMMAND_FILE.format(argv=program_argv, module=module, script=script,
+                                                                 result_path=result_path),
+                   memory, trace, f"repomap trace: {shlex.join(argv)} did not start with {memory['python']}.",
+                   command=list(argv))
+
+
+def call(spec, memory, trace):
+    """Trace one call and save it as a run. memory gives the package, interpreter and trace options; trace is
+    repomap.cli.trace. Returns the saved run with its name, the expression's result and how many calls it made."""
+    module, expr = parse(spec, memory["package"])
+    return _record(f"{PREFIX}{module}:{expr}",
+                   lambda result_path: TEST_FILE.format(module=module, package=module.split(".")[0], expr=expr,
+                                                        result_path=result_path),
+                   memory, trace, f"repomap call: could not import {module} with {memory['python']}. Check the name, "
+                   f"or pass --package if the code lives somewhere repomap didn't guess.", spec=spec, module=module,
+                   expr=expr)
 
 
 def replay(name):
