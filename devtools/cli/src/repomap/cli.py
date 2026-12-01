@@ -121,7 +121,28 @@ def trace(m, test_args, out):
     p = subprocess.run(cmd, env=env, capture_output=True, text=True)
     if not Path(out).exists():
         sys.exit(f"Tracing failed:\n{p.stdout[-2000:]}\n{p.stderr[-2000:]}")
-    return json.loads(Path(out).read_text())
+    return {**json.loads(Path(out).read_text()), "exit": p.returncode, "output": p.stdout + p.stderr}
+
+
+def check_source(m):
+    """Stop if a changed package file isn't valid Python: tracing it can only lose what the recording has."""
+    for path in package_files(m):
+        if file_hash(path) != m["hashes"].get(path):
+            try:
+                compile(Path(path).read_bytes(), path, "exec")
+            except (SyntaxError, ValueError) as error:
+                line = f":{error.lineno}" if getattr(error, "lineno", None) else ""
+                sys.exit(f"Not refreshed: {path}{line} is not valid Python "
+                         f"({getattr(error, 'msg', error)}). The recording is unchanged.")
+
+
+def check_ran(raw):
+    """Stop if pytest could not run the tests (an import or collection error, a crash, bad usage). Failing tests are
+    fine: they ran, so what they did is recorded."""
+    if raw["exit"] not in (0, 1, 5):  # 5: nothing to run
+        why = [line for line in raw["output"].splitlines() if line.startswith(("E  ", "ERROR", "INTERNALERROR"))]
+        sys.exit("Not refreshed: the tests could not run. The recording is unchanged.\n" +
+                 "\n".join((why or raw["output"].splitlines())[-8:]))
 
 
 def worktree_snapshot(keep=True):
@@ -187,6 +208,8 @@ def record(a):
     t0 = time.time()
     with tempfile.TemporaryDirectory() as td:
         raw = trace(m, [a.tests], Path(td) / "map.json")
+    if getattr(a, "keep", False):  # replacing a recording that works: only by one that ran
+        check_ran(raw)
     m.update(prefix=str(Path(m["package"]).parent) + "/", tests_map=raw["tests"], functions=raw["functions"],
              edges=raw["edges"], hashes={f: file_hash(f) for f in package_files(m)}, recorded=time.time())
     m.update(full_commit=m["commit"], full_recorded=m["recorded"])  # the graph's recompute rules count from here
@@ -473,27 +496,39 @@ def impact(a):
 def refresh(a):
     t0 = time.time()
     m = load()
+    check_source(m)
     keys, test_files = changed_targets(m, a.diff)
     files = {k.split(":", 1)[0] for k in keys}
     by_file = lines_index(m)
     rerun = {t for f in files for t, _ in by_file.get(f, [])}
-    targets = sorted({t.split("::", 1)[0] for t in rerun} | test_files) if a.by_file else sorted(rerun | test_files)
-    if not targets:
+    gone = {t for t in test_files if not Path(t).exists()}
+    # a changed test file is run whole: the recorded names in it may be gone
+    rerun = {t for t in rerun if t.split("::", 1)[0] not in test_files}
+    run_files = {t for t in test_files - gone if t.endswith(".py")}
+    targets = sorted({t.split("::", 1)[0] for t in rerun} | run_files) if a.by_file else sorted(rerun | run_files)
+    if not targets and not gone:
         res = dict(retraced=0, tests=len(m["tests_map"]), changed_files=[], seconds=round(time.time() - t0, 1))
         if getattr(a, "json", False):
             print(json.dumps(res, indent=1))
         elif not getattr(a, "quiet", False):
             print("Nothing to refresh.")
         return res
+    raw = {"tests": {}, "functions": {}, "edges": [], "exit": 0}
     with tempfile.TemporaryDirectory() as td:
         args = targets
+        by_file = sorted({t.split("::", 1)[0] for t in targets})
         if len(" ".join(args)) > 100_000:  # very long node-id lists: fall back to whole test files
-            args = sorted({t.split("::", 1)[0] for t in targets})
-        raw = trace(m, args, Path(td) / "map.json")
+            args = by_file
+        if args:
+            raw = trace(m, args, Path(td) / "map.json")
+        if raw["exit"] == 4 and args != by_file:  # a recorded test no longer exists (its parameters changed, say)
+            args, raw = by_file, trace(m, by_file, Path(td) / "map2.json")
+    check_ran(raw)
     # line numbers in changed files are only valid for re-traced tests; drop everyone else's lines there
     # (by construction nobody else ran those files), then merge
     for t in list(m["tests_map"]):
-        if t in raw["tests"] or any(t.startswith(tf) for tf in test_files):
+        if t in raw["tests"] or any(t.startswith(tf) for tf in test_files) or \
+                (args == by_file and t in rerun):
             m["tests_map"].pop(t, None)
     m["tests_map"].update(raw["tests"])
     calls = load_calls()
@@ -565,13 +600,14 @@ def graph_update(args):
     changed files' tests; then re-read changed files' source into graph.db (or build it if missing)."""
     from . import graph
     memory = load()
+    check_source(memory)
     plan = recompute_plan(memory, args)
     stale = sorted(file for file, recorded_hash in memory["hashes"].items() if file_hash(file) != recorded_hash) or \
         [file for file in package_files(memory) if file not in memory["hashes"]]
     did = "nothing to re-trace"
     if plan["full"] and not args.no_full:
         opts = memory.get("trace_opts", {})
-        record(argparse.Namespace(package=memory["package"], tests=memory["tests"], python=memory["python"], quiet=True,
+        record(argparse.Namespace(package=memory["package"], tests=memory["tests"], python=memory["python"], quiet=True, keep=True,
                                   steps=opts.get("steps", 500), no_values=not opts.get("values", True),
                                   repr_len=opts.get("repr_len", 300)))
         did = "full re-trace (" + "; ".join(plan["reasons"]) + ")"
