@@ -39,7 +39,8 @@
     loading = false;
     if (tests.error || fns.error) { state.tests = null; showProblem(tests.error || fns.error); return; }
     problem = "";
-    state.tests = tests.data;
+    const run = ([name]) => /^(call|run)::/.test(name);
+    state.tests = [...tests.data.filter(t => !run(t)), ...tests.data.filter(run)];  // runs you started come last
     functions = labelFunctions(fns.data);
     const saved = vscode.getState();
     const known = saved && state.tests.some(([name]) => name === saved.test);
@@ -54,6 +55,7 @@
   async function loadRun(test, quiet) {
     state.test = test; state.run = null; problem = ""; flow.reset();
     vscode.setState({test});
+    form.setTest(test);
     const answer = await ask("run", {test});
     if (answer.error) { showProblem(answer.error); return; }
     state.run = answer.data;
@@ -66,12 +68,23 @@
     $("#legend").innerHTML = RepomapFlow.legend();
   }
 
+  // the top half: which call to run, with which values
+  const form = RepomapForm.create(ask, () => { if (top) top.draw(); });
+  let top = null;
+  async function showCall(row) {
+    if (state.test !== form.test.test) await loadRun(form.test.test);
+    if (!state.run) return;
+    const steps = RepomapFlow.flowSteps(state.run), step = steps.findLastIndex(st => st.row <= row);
+    if (step >= 0) flow.goTo(step);
+  }
+
   const flow = RepomapFlow.create({bar: $("#flbar"), strip: $("#flstrip"), box: $("#flbox"), step: $("#flstep"), steps: $("#flsteps")}, {
     state, loadTests, loadRun,
     rerender: render,
     active: () => document.visibilityState === "visible",
     functions: () => functions,
     source: async key => { const answer = await ask("source", {key, test: state.test}); return answer.error ? {error: answer.error} : answer.data; },
+    testShown: () => form.test.test,
     open: (key, side) => vscode.postMessage({type: "open", key, test: state.test, side: Boolean(side)}),
     // which of the function's calls that is, as 'repomap call --nth' counts them; a run you started is not a test to
     // start from
@@ -115,8 +128,10 @@
     if (message.type === "reload") {
       if (message.test) vscode.setState({test: message.test});  // a run you just started: show it once the list is back
       state.tests = null; state.run = null; problem = ""; flow.reset(); render();
+      form.reload();
     }
   });
 
+  top = RepomapForm.mount(form, {showCall});
   render();
 })();

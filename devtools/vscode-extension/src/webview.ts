@@ -11,6 +11,7 @@ export interface PanelAssets {
   flowJs: string;
   flowCss: string;
   panelCss: string;
+  formJs: string;
   hostJs: string;
 }
 
@@ -62,8 +63,21 @@ export function panelHtml(a: PanelAssets): string {
 </head>
 <body>
 <div id="flow">
-  <div class="rgbar" id="flbar"></div>
-  <div class="refresh"><label><input type="checkbox" id="refreshon"> Refresh on save</label><span id="refreshnote" role="status"></span></div>
+  <div class="form">
+    <div class="formtabs">
+      <div role="tablist" id="formtabs" aria-label="Where the input comes from">
+        <button role="tab" id="tabtest" aria-controls="formtest">From a test</button>
+        <button role="tab" id="tabfunction" aria-controls="formfunction">From a function</button>
+      </div>
+      <button id="formfold" aria-controls="formtest formfunction" hidden></button>
+      <div class="refresh"><label><input type="checkbox" id="refreshon"> Refresh on save</label><span id="refreshnote" role="status"></span></div>
+    </div>
+    <div role="tabpanel" id="formtest" aria-labelledby="tabtest">
+      <div class="formpick"><div class="rgbar" id="flbar"></div><div class="rgbar" id="callbox"></div></div>
+      <div id="testfields"></div>
+    </div>
+    <div role="tabpanel" id="formfunction" aria-labelledby="tabfunction" hidden><p class="note">To run a function, click "run with values…" above it in the editor.</p></div>
+  </div>
   <div class="rgbar" id="flstrip"></div>
   <p class="legend" id="legend"></p>
   <div class="flsplit">
@@ -76,6 +90,7 @@ export function panelHtml(a: PanelAssets): string {
 </div>
 <script nonce="${a.nonce}" src="${esc(a.d3)}"></script>
 <script nonce="${a.nonce}" src="${esc(a.flowJs)}"></script>
+<script nonce="${a.nonce}" src="${esc(a.formJs)}"></script>
 <script nonce="${a.nonce}" src="${esc(a.hostJs)}"></script>
 </body>
 </html>`;

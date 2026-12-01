@@ -12,6 +12,33 @@ code { font-family: var(--mono); }
 input { font: 12px var(--mono); color: var(--vscode-input-foreground, var(--fg)); background: var(--vscode-input-background, var(--panel));
   border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 2px; padding: 3px 6px; }
 #fltest { width: min(380px, 60vw); }
+/* the top half: two ways to give a call its input */
+.form { border: 1px solid var(--line); background: var(--panel); min-width: 0; }
+.formtabs { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
+.formtabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 6px 14px; }
+.formtabs button:hover { color: var(--fg); background: var(--accent-soft); }
+.formtabs [aria-selected="true"] { color: var(--fg); border-bottom-color: var(--cur); }
+.formtabs .refresh { margin: 0 10px 0 auto; padding: 4px 0; }
+.form [role="tabpanel"] { padding: 8px 10px; }
+.form [role="tabpanel"] > p { margin: 0; }
+.formpick { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.form .rgbar { margin: 0; min-width: 0; }
+.form .rgbar label { min-width: 0; }
+#formcall, #formfn { width: min(300px, 55vw); }
+/* side by side when there is room; never more than a third of a short panel */
+.formfields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 5px 20px; margin-top: 8px; max-height: max(84px, 30vh); overflow: auto; }
+.formfields:empty { display: none; }
+.formfield { display: grid; grid-template-columns: minmax(60px, max-content) minmax(90px, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12px; }
+.formfield .n { font-family: var(--mono); color: var(--var); }
+.formfield .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.formrun { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; }
+.form .err, .formrun .note { overflow-wrap: anywhere; white-space: pre-line; min-width: 0; }
+.form .err { max-height: 6em; overflow: auto; }
+#formtext { flex: 1 1 200px; max-width: 520px; min-width: 0; }
+button.run { color: var(--vscode-button-foreground, #fff); background: var(--vscode-button-background, #0078d4); }
+button.run:hover { background: var(--vscode-button-hoverBackground, #026ec1); }
+button:disabled { opacity: .6; cursor: default; }
+[hidden] { display: none !important; }
 #flfind { width: 170px; }
 input:focus-visible, button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 button { font: 12px var(--sans); color: var(--vscode-button-secondaryForeground, var(--fg)); background: var(--vscode-button-secondaryBackground, #313131);
