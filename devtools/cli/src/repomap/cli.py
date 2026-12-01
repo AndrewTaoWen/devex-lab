@@ -27,6 +27,9 @@
   repomap graph    groups [--json]        functions grouped by how much they call each other
   repomap status   [--json]
         What the memory covers and which package files have changed since it was recorded.
+  repomap call     MODULE:EXPRESSION [--json]
+        Trace one function call with values you choose, e.g. "taskboard.forms:parse_due('next week', date.today())",
+        and save it in .repomap/runs.json so the Flow view can follow it next to the tests. Runs never count as tests.
   repomap serve    [--port 8765] [--open] [--export FILE.html]
         Open the map in a browser at a localhost link: modules and functions coloured by how many tests
         run them, a function's callers, callees and recorded values, and the impact of your uncommitted
@@ -789,15 +792,18 @@ REPLAY_EMBED_ROWS = 20000  # an exported page carries every test's call order up
 
 
 def ui_replay(test=None):
-    """Test replay: without test, the tests that have a recorded call order ([test, steps, truncated]); with one,
-    its calls in order (repomap.graph.test_calls) and whether the recording was cut short."""
-    from . import graph
+    """Test replay: without test, the tests that have a recorded call order ([test, steps, truncated]), after the runs
+    saved by 'repomap call'; with one, its calls in order (repomap.graph.test_calls) and whether the recording was cut
+    short."""
+    from . import graph, runs
+    if test is not None and test.startswith(runs.PREFIX):
+        return runs.replay(test) or dict(test=test, steps=0, truncated=False, rows=[], call_seq=None, teardown_seq=None)
     if not graph.DB.exists():
-        return None
+        return (runs.listing() or None) if test is None else None
     db = graph.connect()
-    if test is None:
-        return [[name, steps, bool(cut)] for name, steps, cut in
-                db.execute("SELECT test, steps, truncated FROM test_runs WHERE steps > 0 ORDER BY test")]
+    if test is None:  # your own runs ('repomap call') first, newest first, then the recorded tests
+        return runs.listing() + [[name, steps, bool(cut)] for name, steps, cut in
+                                 db.execute("SELECT test, steps, truncated FROM test_runs WHERE steps > 0 ORDER BY test")]
     run = db.execute("SELECT steps, truncated, call_seq, teardown_seq FROM test_runs WHERE test = ?", (test,)).fetchone()
     return dict(test=test, steps=run[0] if run else 0, truncated=bool(run and run[1]), rows=graph.test_calls(db, test),
                 call_seq=run[2] if run else None, teardown_seq=run[3] if run else None)
@@ -845,6 +851,26 @@ def flow(a):
         for row in result["rows"]:
             phase = "setup " if result["call_seq"] is not None and row["seq"] < result["call_seq"] else ""
             print(f"{row['seq'] + 1:4} {phase}{'  ' * row['depth']}{row['function'].split(':', 1)[1]}")
+
+
+def call(a):
+    """'repomap call MODULE:EXPR': trace one function call with the values you give and save it as a run that the Flow
+    view can follow (repomap.runs). Works before 'repomap record', and in a repo without tests."""
+    from . import runs
+    memory = json.loads(MEM.read_text()) if MEM.exists() else \
+        dict(package=guess_package(), python=guess_python(), trace_opts={})
+    if a.package:
+        memory["package"] = a.package.rstrip("/")
+    run = runs.call(a.expression, memory, trace)
+    result = run["result"]
+    if a.json:
+        print(json.dumps(dict(name=run["name"], steps=run["steps"], truncated=run["truncated"], result=result)))
+        return run
+    outcome = f"raised {result['raised']}" if "raised" in result else f"returned {result['returned']['repr']}"
+    print(f"{run['expr']} {outcome}")
+    print(f"Recorded {run['steps']} calls{' (cut at the cap)' if run['truncated'] else ''} in {runs.RUNS}. "
+          f"It is first in the Flow view's test list, as {run['name']}")
+    return run
 
 
 def ui_replay_all():
@@ -996,6 +1022,11 @@ def main():
     fl.add_argument("action", choices=["tests", "run", "functions"])
     fl.add_argument("test", nargs="?", default=None, help="run: the test to show")
     fl.add_argument("--json", action="store_true")
+    c = sub.add_parser("call", help="trace one function call with values you give, to follow in the Flow view")
+    c.add_argument("expression", help="MODULE:EXPRESSION, e.g. \"taskboard.forms:parse_due('next week', "
+                   "date(2026, 11, 25))\"")
+    c.add_argument("--package", default=None, help="the package to trace (default: the recorded one, or a guess)")
+    c.add_argument("--json", action="store_true")
     v = sub.add_parser("serve")
     v.add_argument("--port", type=int, default=8765)
     v.add_argument("--host", default="127.0.0.1")
@@ -1016,6 +1047,8 @@ def main():
         serve(a)
     elif a.cmd == "flow":
         flow(a)
+    elif a.cmd == "call":
+        call(a)
     elif a.cmd == "graph":
         {"update": graph_update, "show": graph_show, "metrics": graph_metrics, "landmarks": graph_landmarks,
          "groups": graph_groups}[a.action](a)
