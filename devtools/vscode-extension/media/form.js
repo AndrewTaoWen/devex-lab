@@ -18,7 +18,10 @@
     const initial = fields => Object.fromEntries(fields.map(field => [field.name, field.value]));
 
     Object.assign(form, {
-      show(tab) { form.tab = tab; changed(); },
+      show(tab) {
+        form.tab = tab;
+        changed();
+      },
       fold() { form.folded = !form.folded; changed(); },
 
       /** A test was picked: its calls. A run you started is no test to start from, so the form stays as it is. */
@@ -32,6 +35,8 @@
         t.calls = got.data || []; t.error = got.error || "";
         changed();
       },
+      /** The map moved to another test, e.g. after the cursor. The form goes along, unless a call is picked in it. */
+      follow(test) { return t.call ? Promise.resolve() : form.setTest(test); },
       /** The recording changed: the same test's calls, as they are now. What was typed stays, unless the call is gone. */
       async reload() {
         if (!t.test) return;

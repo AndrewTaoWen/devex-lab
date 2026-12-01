@@ -98,6 +98,16 @@ describe("the test form", () => {
     await form.setTest("call::m:f(1)");
     assert.deepStrictEqual([form.test.test, form.test.call.nth], ["t::a", 2]);
   });
+  it("goes along when the map moves to another test, but not while a call is picked", async () => {
+    const { form } = load(TEST);
+    await form.follow("t::a");
+    await form.follow("t::b");
+    assert.strictEqual(form.test.test, "t::b");
+    await form.pickCall("m.py:f", 2);
+    form.setTestValue("n", "9");
+    await form.follow("t::c");
+    assert.deepStrictEqual([form.test.test, form.test.values.n], ["t::b", "9"]);
+  });
   it("drops an answer that comes after another test or call was picked", async () => {
     const { form, asked } = load();
     void form.setTest("t::a");
