@@ -30,7 +30,7 @@ Output JSON:
              repr length (default 300). Values come from your tests, so they can hold fixture secrets: keep the
              output local.
 """
-import json, os, reprlib, sys
+import contextlib, json, os, reprlib, sys
 from collections import defaultdict
 
 import pytest
@@ -289,6 +289,15 @@ class Recorder:
             # the same list keeps growing if teardown still runs after a failed call phase
             self.calls_out[nodeid] = {"steps": self.steps, "truncated": self.steps > STEPS, "rows": self.rows,
                                       "call_seq": self.phase_seq["call"], "teardown_seq": self.phase_seq["teardown"]}
+
+    @contextlib.contextmanager
+    def paused(self):
+        """Record no calls, e.g. while a result is printed: printing it can run the package's own __repr__ or __str__."""
+        rows, self.rows = self.rows, None
+        try:
+            yield
+        finally:
+            self.rows = rows
 
     def mark_phase(self, phase):
         """Note the row where the test body ('call') or teardown begins."""

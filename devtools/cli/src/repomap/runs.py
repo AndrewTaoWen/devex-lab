@@ -26,7 +26,7 @@ COMMAND_PREFIX = "run::"
 PREFIXES = (PREFIX, COMMAND_PREFIX)
 
 # the module is imported while pytest collects the file, so its import-time code stays out of the recorded calls
-TEST_FILE = '''import datetime as _datetime, importlib as _importlib, json as _json, reprlib as _reprlib
+TEST_FILE = '''import datetime as _datetime, importlib as _importlib, json as _json, reprlib as _reprlib, repomap_trace as _trace
 
 _module = _importlib.import_module({module!r})
 _package = _importlib.import_module({package!r})
@@ -37,15 +37,17 @@ def test_run():
     short = _reprlib.Repr(maxstring=300, maxother=300, maxlist=20, maxdict=20, maxtuple=20, maxset=20).repr
     try:
         value = eval(compile({expr!r}, "<repomap call>", "eval"), names)
-        result = {{"returned": {{"type": type(value).__name__, "repr": short(value)}}}}
+        with _trace.REC.paused():
+            result = {{"returned": {{"type": type(value).__name__, "repr": short(value)}}}}
     except Exception as error:
-        result = {{"raised": f"{{type(error).__name__}}: {{error}}"[:300]}}
+        with _trace.REC.paused():
+            result = {{"raised": f"{{type(error).__name__}}: {{error}}"[:300]}}
     with open({result_path!r}, "w") as out:
         _json.dump(result, out)
 '''
 
 
-COMMAND_FILE = '''import contextlib as _contextlib, io as _io, json as _json, os as _os, runpy as _runpy, sys as _sys
+COMMAND_FILE = '''import contextlib as _contextlib, io as _io, json as _json, os as _os, runpy as _runpy, sys as _sys, repomap_trace as _trace
 
 def test_run():
     _sys.argv = {argv!r}
@@ -63,7 +65,8 @@ def test_run():
             output.write(stop.code + "\\n")
         result = {{"exit": stop.code if isinstance(stop.code, int) else (1 if stop.code else 0)}}
     except Exception as error:
-        result = {{"raised": f"{{type(error).__name__}}: {{error}}"[:300]}}
+        with _trace.REC.paused():
+            result = {{"raised": f"{{type(error).__name__}}: {{error}}"[:300]}}
     result["output"] = output.getvalue()[-2000:]
     with open({result_path!r}, "w") as out:
         _json.dump(result, out)
