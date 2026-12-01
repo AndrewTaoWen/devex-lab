@@ -89,9 +89,11 @@ class Replay:
         REC.rows, REC.steps, REC.stack, REC.suspended = [], 0, [], {}  # record from here
         try:
             value = real(*bound.args, **bound.kwargs)
-            result = {"returned": {"type": type(value).__name__, "repr": short(value)}}
+            with REC.paused():
+                result = {"returned": {"type": type(value).__name__, "repr": short(value)}}
         except Exception as error:
-            result = {"raised": f"{type(error).__name__}: {error}"[:300]}
+            with REC.paused():
+                result = {"raised": f"{type(error).__name__}: {error}"[:300]}
         finally:
             rows, steps = REC.rows, REC.steps
             REC.rows = None  # and stop here
