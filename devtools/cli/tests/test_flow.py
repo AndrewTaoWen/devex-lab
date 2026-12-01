@@ -1,5 +1,5 @@
 """The Flow view: one test's calls as boxes and arrows, stepping through them with the values on each arrow."""
-import subprocess, sys
+import json, subprocess, sys
 from pathlib import Path
 
 import pytest
@@ -49,10 +49,23 @@ def test_right_click_offers_the_code(task_server):
     """Right-clicking a box or a line offers to open its code, here or to the side, and asks for the right function.
     Escape closes the menu and Shift+F10 opens it from the keyboard."""
     report = page_check(task_server, "flowmenu", ADD_TASK)
-    assert report["options"] == ["Go to code", "Open code to the side", "Preview code"]
+    assert report["options"] == ["Go to code", "Open code to the side", "Preview code", "Run with values…"]
     assert report["escaped"] and report["closed"]
     first = report["box"]
     assert report["asked"] == [[first, False], [first, True], [first, True], ["test", False]]
+
+
+def test_right_click_offers_to_run_a_call_with_values(task_server, taskboard):
+    """"Run with values…" names the function and the row of its call: a line's own call, a box's first one. The test's
+    box has no values to give, so it isn't offered there."""
+    report = page_check(task_server, "flowmenu", ADD_TASK)
+    assert report["testOptions"] == ["Go to code", "Open code to the side", "Preview code"]
+    out = subprocess.run([sys.executable, "-m", "repomap", "flow", "run", ADD_TASK, "--json"], cwd=taskboard, text=True,
+                         env={"PYTHONPATH": str(CLI / "src"), "PATH": "/usr/bin:/bin"}, stdout=subprocess.PIPE, check=True).stdout
+    rows = [row["function"] for row in json.loads(out)["rows"]]
+    (box, first), (line, row) = report["ran"]
+    assert box == report["box"] and rows.index(box) == first
+    assert rows[row] == line and row > first
 
 
 def test_preview_shows_the_code(task_server):
