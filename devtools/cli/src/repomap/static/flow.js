@@ -15,6 +15,8 @@
 //                     if side. Double-clicking a box opens its code; with host.open, boxes and lines get a right-click menu
 //   host.source(key)  optional: promises {file, start, code}, a function's code as it is now, or {error}; with it the
 //                     menu offers a preview
+//   host.run(key, row)  optional: calls that function with other values, starting from its call at that row of the run (a
+//                     box: its first call); with it the menu offers "Run with values…"
 // Needs d3 on the page and the colour tokens that flow.css uses.
 (function () {
   "use strict";
@@ -266,7 +268,7 @@
     return {show, close};
   }
 
-  // The right-click menu of a box or a line in the call list. options(key) gives [[label, action]]; none, no menu.
+  // The right-click menu of a box or a line in the call list. options(key, row) gives [[label, action]]; none, no menu.
   function createCodeMenu(options) {
     const box = document.createElement("div");
     box.id = "flcode"; box.className = "flmenu flcode"; box.hidden = true;
@@ -281,8 +283,8 @@
       from = null;
     }
     // returns false when this key has no options, so the caller can leave the event alone
-    function open(key, x, y, focused) {
-      const list = options(key);
+    function open(key, row, x, y, focused) {
+      const list = options(key, row);
       if (!list.length) { close(); return false; }
       box.innerHTML = list.map(([label], k) => `<button role="menuitem" data-k="${k}">${esc(label)}</button>`).join("");
       list.forEach(([, action], k) => { box.children[k].onclick = () => { close(true); action(); }; });
@@ -316,30 +318,31 @@
       pick: (id, value) => id === "fltest" ? pickTest(value) : find(value),
     });
 
-    const codeMenu = createCodeMenu(key => !host.open || (key === "test" && /^(call|run)::/.test(S.test || "")) ? [] : [
+    const codeMenu = createCodeMenu((key, row) => !host.open || (key === "test" && /^(call|run)::/.test(S.test || "")) ? [] : [
       ["Go to code", () => host.open(key)],
       ["Open code to the side", () => host.open(key, true)],
       ...(host.source ? [["Preview code", () => preview.show(key)]] : []),
+      ...(host.run && key !== "test" ? [["Run with values…", () => host.run(key, row)]] : []),
     ]);
     const preview = createPreview(host);
     // the box or call-list line an event happened on
     function codeTarget(e) {
       const box = e.target.closest(".fln"), li = e.target.closest("#flsteps li, .flsteps li");
-      if (box) return {key: d3.select(box).datum().key, focused: box};
-      if (li && !e.target.closest(".flfull")) return {key: FL.cache.steps[+li.dataset.k].unit, focused: li.querySelector(".flx")};
+      if (box) { const {key, first} = d3.select(box).datum(); return {key, row: key === "test" ? null : FL.cache.steps[first].row, focused: box}; }
+      if (li && !e.target.closest(".flfull")) { const st = FL.cache.steps[+li.dataset.k]; return {key: st.unit, row: st.row, focused: li.querySelector(".flx")}; }
       return null;
     }
     for (const area of [el.box, el.steps]) {
       area.addEventListener("contextmenu", e => {
         const at = codeTarget(e);
-        if (at && codeMenu.open(at.key, e.clientX, e.clientY, at.focused)) e.preventDefault();
+        if (at && codeMenu.open(at.key, at.row, e.clientX, e.clientY, at.focused)) e.preventDefault();
       });
       area.addEventListener("keydown", e => {
         if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
         const at = codeTarget(e);
         if (!at) return;
         const place = at.focused.getBoundingClientRect();
-        if (codeMenu.open(at.key, place.left + 8, place.bottom, at.focused)) e.preventDefault();
+        if (codeMenu.open(at.key, at.row, place.left + 8, place.bottom, at.focused)) e.preventDefault();
       });
     }
 

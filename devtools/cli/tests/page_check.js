@@ -26,9 +26,11 @@ const {chromium} = require("playwright");
     await page.addInitScript(() => {
       let real;
       window.asked = [];
+      window.ran = [];
       Object.defineProperty(window, "RepomapFlow", {get: () => real, set: v => {
         const create = v.create;
         v.create = (el, host) => create(el, Object.assign(Object.create(host), {
+          run: (key, row) => window.ran.push([key, row]),
           open: (key, side) => window.asked.push([key, Boolean(side)]),
           source: async key => key === "test" ? {error: "Couldn't find its code."}
             : {file: "src/app.py", start: 9, code: 'def f(x):\n    """a <b> doc"""\n    return "#no", 12  # yes'}}));
@@ -57,7 +59,13 @@ const {chromium} = require("playwright");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await page.click(".fln.test", {button: "right"});
+    report.testOptions = await options();
     await page.click("#flcode button:nth-child(1)");
+    await page.click(box, {button: "right"});
+    await page.click("#flcode button:nth-child(4)");
+    await page.click("#flsteps li:nth-child(3)", {button: "right"});
+    await page.click("#flcode button:nth-child(4)");
+    report.ran = await page.evaluate(() => window.ran);
     report.asked = await page.evaluate(() => window.asked);
     report.closed = await closed();
     await page.click(box, {button: "right"});
