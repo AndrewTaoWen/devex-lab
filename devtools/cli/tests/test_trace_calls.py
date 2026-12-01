@@ -31,6 +31,12 @@ PKG = {
         def use_gen():
             return sum(gen(3))
 
+        def has_small(n):
+            return any(leaf(i) > 100 for i in range(n))
+
+        def scan(n):
+            return [has_small(3) for _ in range(n)]
+
         def loop(n):
             for i in range(n):
                 leaf(i)
@@ -39,7 +45,7 @@ PKG = {
             return "x" * 500
         """,
     "tests/test_demo.py": """
-        from demo.core import middle, safe, use_gen, loop, long_text
+        from demo.core import middle, safe, scan, use_gen, loop, long_text
 
         def test_middle():
             assert middle(2) == 5
@@ -49,6 +55,9 @@ PKG = {
 
         def test_gen():
             assert use_gen() == 6
+
+        def test_scan():
+            assert scan(2) == [False, False]
 
         def test_loop():
             loop(10)
@@ -103,6 +112,18 @@ def test_generator_resumes_its_own_row(tmp_path):
     assert len(gen_seq) == 1  # one row for the generator, however many times it resumes
     leaves = [r for r in rows if r[2] == "leaf"]
     assert len(leaves) == 3 and all(r[1] == gen_seq[0] for r in leaves)
+
+
+def test_generator_expressions_get_no_row(tmp_path):
+    """any(... for ...) runs a new generator expression each time has_small is called. None of them gets a row or
+    counts as a step, the calls they make hang off has_small, and their functions entry (used for impact) stays."""
+    calls = make(tmp_path)
+    test = "tests/test_demo.py::test_scan"
+    leaf = (3, 1, "leaf")
+    assert fns(calls, "test_scan")[:5] == [(1, None, "scan"), (2, 0, "has_small"), leaf, leaf, leaf]
+    assert calls[test]["steps"] == 9
+    memory = (tmp_path / "demo/.repomap/memory.json").read_text()
+    assert "has_small.<locals>.<genexpr>" in memory
 
 
 def test_cap_and_truncated(tmp_path):
