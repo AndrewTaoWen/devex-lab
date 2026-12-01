@@ -73,6 +73,12 @@
     functions: () => functions,
     source: async key => { const answer = await ask("source", {key, test: state.test}); return answer.error ? {error: answer.error} : answer.data; },
     open: (key, side) => vscode.postMessage({type: "open", key, test: state.test, side: Boolean(side)}),
+    // which of the function's calls that is, as 'repomap call --nth' counts them; a run you started is not a test to
+    // start from
+    run: (key, row) => {
+      const nth = state.run.rows.slice(0, row + 1).filter(r => r.function === key).length || 1;
+      vscode.postMessage({type: "runWith", key, nth, test: /^(call|run)::/.test(state.test) ? null : state.test});
+    },
   });
 
   // the editor's cursor moved into a function: show its first call here, switching to the shortest test that calls
