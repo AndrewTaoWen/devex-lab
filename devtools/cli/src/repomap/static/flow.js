@@ -13,6 +13,7 @@
 //   host.rerender()   redraws the view (the page redraws its legend too)
 //   host.active()     false when the Flow view is hidden, so Play stops
 //   host.emptyNote    text shown when no test has a recorded call order
+//   host.pickTest(test)  optional: loadRun for a test picked in the Test box
 //   host.testShown()  optional, with a strip: what the Test box says, when that isn't the run shown
 //   host.open(key, side)  optional: opens that function's code ("test" for the test itself), beside the current editor
 //                     if side. Double-clicking a box opens its code; with host.open, boxes and lines get a right-click menu
@@ -355,8 +356,8 @@
 
     const inTestBox = () => (host.testShown && host.testShown()) || S.test || "";
     function pickTest(name) {
-      if (name === S.test || !S.tests || !S.tests.some(([test]) => test === name)) return;
-      stop(); FL.findNote = ""; FL.find = ""; host.loadRun(name);
+      if ((name === S.test && name === inTestBox()) || !S.tests || !S.tests.some(([test]) => test === name)) return;
+      stop(); FL.findNote = ""; FL.find = ""; (host.pickTest || host.loadRun)(name);
       const box = el.bar.querySelector("#fltest");
       if (el.strip && box) box.value = inTestBox();  // a run you started is shown, but isn't a test to start from
     }
