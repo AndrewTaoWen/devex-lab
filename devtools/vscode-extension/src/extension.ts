@@ -22,7 +22,7 @@ export function findRecording(): string | undefined {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  const panel = new FlowPanel(context.extensionUri, findRecording);
+  const panel = new FlowPanel(context.extensionUri, findRecording, context.workspaceState);
   panel.runWith = call => void runRecorded(panel, context.workspaceState, findRecording(), call);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(FlowPanel.viewId, panel, { webviewOptions: { retainContextWhenHidden: true } }),

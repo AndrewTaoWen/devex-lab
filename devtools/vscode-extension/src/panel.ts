@@ -2,17 +2,21 @@
 // each message with one 'repomap flow ... --json' run in the folder that holds .repomap. The panel and the editor
 // lead each other: the cursor's function is shown in the panel, and double-clicking a box opens its code.
 import type { RefreshStatus } from "./refresh";
+import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { RecordedFunction, RecordedRun, runFlow } from "./cli";
+import { RecordedFunction, RecordedRun, runCall, runCallFrom, runFlow } from "./cli";
 import { codeLocation, findDefinition, functionAt, relativePath } from "./follow";
 
+import { FORM_QUESTIONS, FormQuestion, Forms } from "./forms";
+import { isProjectFile } from "./refresh";
 import { makeNonce, panelHtml } from "./webview";
 
 type Message =
   | { id: number; type: "tests" | "functions" }
   | { id: number; type: "run"; test: string }
   | { id: number; type: "source"; key: string; test: string | null }
+  | ({ id: number } & FormQuestion)
   | { type: "open"; key: string; test: string | null; side?: boolean }
   | ({ type: "runWith" } & RecordedCall);
 
@@ -32,7 +36,30 @@ export class FlowPanel implements vscode.WebviewViewProvider {
   private following?: string;
   private refresh: RefreshStatus = { state: "off", message: "" };
 
-  constructor(private readonly extensionUri: vscode.Uri, private readonly root: () => string | undefined) {}
+  private readonly forms: Forms;
+
+  constructor(private readonly extensionUri: vscode.Uri, private readonly root: () => string | undefined, memory: vscode.Memento) {
+    const folder = () => {
+      const root = this.root();
+      if (!root) throw new Error("No folder in this workspace has a .repomap recording.");
+      return root;
+    };
+    const command = () => vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
+    this.forms = new Forms({
+      files: async () => (await vscode.workspace.findFiles(new vscode.RelativePattern(folder(), "**/*.py"), undefined, 3000))
+        .filter(uri => isProjectFile(folder(), uri.fsPath)).flatMap(uri => relativePath(folder(), uri.fsPath) ?? []),
+      read: async file => {  // as the editor has it, when it is open there
+        const at = path.join(folder(), file);
+        return vscode.workspace.textDocuments.find(open => open.uri.fsPath === at)?.getText() ?? fs.promises.readFile(at, "utf8");
+      },
+      functions: async () => this.recordedFunctions(folder()),
+      run: test => this.recordedRun(test),
+      call: async spec => runCall(command(), folder(), spec),
+      callFrom: async from => runCallFrom(command(), folder(), from),
+      show: name => this.showRun(name),
+      memory,
+    });
+  }
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
@@ -175,7 +202,8 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
     try {
       if (!root) throw new Error("No folder in this workspace has a .repomap recording. Run 'repomap record', then 'repomap graph update'.");
-      const data = message.type === "source" ? await this.source(root, message.key, message.test)
+      const data = isFormQuestion(message) ? await this.forms.answer(message)
+        : message.type === "source" ? await this.source(root, message.key, message.test)
         : message.type === "functions" ? await this.recordedFunctions(root)
         : await runFlow(command, root, message.type, message.type === "run" ? message.test : undefined);
       this.view?.webview.postMessage({ id: message.id, data });
@@ -183,6 +211,10 @@ export class FlowPanel implements vscode.WebviewViewProvider {
       this.view?.webview.postMessage({ id: message.id, error: (error as Error).message });
     }
   }
+}
+
+function isFormQuestion(message: { type: string }): message is { id: number } & FormQuestion {
+  return FORM_QUESTIONS.has(message.type);
 }
 
 /** What the refresh line in the panel sends. */
