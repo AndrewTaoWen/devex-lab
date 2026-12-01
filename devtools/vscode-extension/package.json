@@ -54,6 +54,11 @@
         "category": "Repomap"
       },
       {
+        "command": "repomap.runWithValues",
+        "title": "Run a function with values\u2026",
+        "category": "Repomap"
+      },
+      {
         "command": "repomap.pickTest",
         "title": "Pick a test to follow through a function",
         "category": "Repomap"

@@ -2,15 +2,17 @@
 // every function you can call on its own, and, on a recorded function's 'def' line, a hover with the values its
 // first recorded call took and gave back.
 import * as vscode from "vscode";
-import { Callable, callOutcome, callSpec, callTemplate, callablesIn } from "./calls";
-import { runCall } from "./cli";
-import { functionAt, relativePath } from "./follow";
+import { Callable, answerProblem, callOutcome, callSpec, callTemplate, callablesIn } from "./calls";
+import { CallResult, runCall } from "./cli";
+import { findDefinition, functionAt, relativePath } from "./follow";
 import { FlowPanel } from "./panel";
+import { Ask, BACK, askForCall, nameOf, promptFor, recordedValues } from "./prompts";
 import { hoverMarkdown, testsLensTitle } from "./values";
 
 export const SHOW_FUNCTION = "repomap.showFunction";
 export const PICK_TEST = "repomap.pickTest";
 export const CALL_WITH_VALUES = "repomap.callWithValues";
+export const RUN_WITH_VALUES = "repomap.runWithValues";
 
 export class RecordedLenses implements vscode.CodeLensProvider, vscode.HoverProvider {
   private readonly changed = new vscode.EventEmitter<void>();
@@ -38,7 +40,7 @@ export class RecordedLenses implements vscode.CodeLensProvider, vscode.HoverProv
       for (const f of callablesIn(document.getText()).filter(f => !f.name.startsWith("test_"))) {  // not the tests themselves
         const range = new vscode.Range(f.line, 0, f.line, 0);
         lenses.push(new vscode.CodeLens(range, { title: "run with values…", command: CALL_WITH_VALUES, arguments: [file, f],
-          tooltip: "Call this function with values you type, and follow the call in the Flow panel" }));
+          tooltip: "Call this function with values you choose, and follow the call in the Flow panel" }));
       }
     }
     for (const f of functions) {
@@ -70,28 +72,88 @@ export async function pickTest(panel: FlowPanel, key: string, tests: string[]): 
   if (picked) await panel.showFunction(key, picked.test);
 }
 
-/** The lens "run with values…": edit the call (the last one you ran here, or one with the parameter names), let
- *  'repomap call' trace it, and show it in the Flow panel. */
-export async function callWithValues(panel: FlowPanel, memory: vscode.Memento, root: string | undefined, file: string,
-                                     f: Callable): Promise<void> {
+const repomap = () => vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
+
+/** One question, in an input box. Escape gives up; leaving the window doesn't, so you can look something up. */
+const askIn = (title: string): Ask => (question, step, total) => new Promise(resolve => {
+  const box = vscode.window.createInputBox(), { prompt, placeholder } = promptFor(question);
+  Object.assign(box, { title, step, totalSteps: total, value: question.value, prompt, placeholder, ignoreFocusOut: true,
+    buttons: [vscode.QuickInputButtons.Back] });
+  box.onDidTriggerButton(() => { resolve(BACK); box.hide(); });
+  box.onDidChangeValue(() => { box.validationMessage = undefined; });
+  box.onDidAccept(() => {
+    box.validationMessage = answerProblem(question, box.value);
+    if (!box.validationMessage) { resolve(box.value); box.hide(); }
+  });
+  box.onDidHide(() => { resolve(undefined); box.dispose(); });  // after an answer, this changes nothing
+  box.show();
+});
+
+/** Let 'repomap call' trace a call, and show it in the Flow panel. */
+async function trace(panel: FlowPanel, label: string, run: () => Promise<CallResult>): Promise<void> {
+  try {
+    const call = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "repomap: tracing your call" }, run);
+    await panel.showRun(call.name);
+    vscode.window.setStatusBarMessage(`repomap: ${label} ${callOutcome(call.result)} (${call.steps} calls)`, 10000);
+  } catch (error) {
+    vscode.window.showWarningMessage(`repomap: ${(error as Error).message}`);
+  }
+}
+
+/** The lens "run with values…": choose how to give the values, then trace the call. */
+export async function runWithValues(panel: FlowPanel, memory: vscode.Memento, root: string | undefined, file: string,
+                                    f: Callable): Promise<void> {
   if (!root) return;
+  for (;;) {
+    const modes = [
+      { label: "Fill in its parameters", description: "one at a time", run: () => fillIn(panel, memory, root, file, f) },
+      { label: "Type the whole call", description: callTemplate(f), run: () => typeCall(panel, memory, root, file, f) },
+    ];
+    const mode = await vscode.window.showQuickPick(modes, { title: `Run ${nameOf(f)} with values`, placeHolder: "How do you want to give the values?" });
+    if (!mode || await mode.run() !== BACK) return;
+  }
+}
+
+/** The command: the function the cursor is in, or one picked from the file. */
+export async function runWithValuesHere(panel: FlowPanel, memory: vscode.Memento, root: string | undefined): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  const file = root && editor?.document.languageId === "python" ? relativePath(root, editor.document.uri.fsPath) : undefined;
+  if (!editor || !file) {
+    vscode.window.showWarningMessage("repomap: open a Python file of the recorded project first.");
+    return;
+  }
+  const text = editor.document.getText(), line = editor.selection.active.line;
+  const functions = callablesIn(text).filter(f => !f.name.startsWith("test_"));
+  const here = functions.find(f => {
+    const found = findDefinition(text, nameOf(f), f.line);
+    return found && found.start <= line && line < found.end;
+  });
+  const f = here ?? (await vscode.window.showQuickPick(functions.map(f => ({ label: nameOf(f), description: callTemplate(f), f })),
+    { placeHolder: "Run which function?" }))?.f;
+  if (f) await runWithValues(panel, memory, root, file, f);
+}
+
+/** Ask for each parameter. What you answer is offered next time, also when the call fails. */
+async function fillIn(panel: FlowPanel, memory: vscode.Memento, root: string, file: string, f: Callable): Promise<typeof BACK | void> {
+  const remembered = `answers:${file}:${nameOf(f)}`;
+  const recorded = await recordedValues(await panel.recordedFunctions(root).catch(() => []), file, f, test => panel.recordedRun(test));
+  const call = await askForCall(f, recorded, memory.get(remembered, {}), askIn(`Run ${nameOf(f)} with values`));
+  if (!call || call === BACK) return call;
+  await memory.update(remembered, call.answers);
+  await trace(panel, call.expression, () => runCall(repomap(), root, callSpec(file, call.expression)));
+}
+
+/** Edit the whole call: the last one you ran here, or one with the parameter names. */
+async function typeCall(panel: FlowPanel, memory: vscode.Memento, root: string, file: string, f: Callable): Promise<void> {
   const remembered = `call:${file}:${f.className ?? ""}.${f.name}`;
   const template = callTemplate(f);
   const expression = await vscode.window.showInputBox({
-    title: `Run ${f.className ? f.className + "." : ""}${f.name} with values`,
+    title: `Run ${nameOf(f)} with values`,
     prompt: "A Python expression. The module's names are in scope, plus its top package and date, datetime, timedelta.",
     value: memory.get<string>(remembered, template),
     valueSelection: [0, 0],
   });
   if (!expression?.trim()) return;
   await memory.update(remembered, expression);
-  const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
-  try {
-    const call = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "repomap: tracing your call" },
-      () => runCall(command, root, callSpec(file, expression)));
-    await panel.showRun(call.name);
-    vscode.window.setStatusBarMessage(`repomap: ${expression.trim()} ${callOutcome(call.result)} (${call.steps} calls)`, 10000);
-  } catch (error) {
-    vscode.window.showWarningMessage(`repomap: ${(error as Error).message}`);
-  }
+  await trace(panel, expression.trim(), () => runCall(repomap(), root, callSpec(file, expression)));
 }
