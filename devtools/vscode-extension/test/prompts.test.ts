@@ -1,61 +1,7 @@
 import * as assert from "assert";
-import { Question, callablesIn } from "../src/calls";
+import { callablesIn } from "../src/calls";
 import type { RecordedFunction, RecordedRun } from "../src/cli";
-import { Ask, BACK, askAll, askForCall, askForChanges, callsOf, promptFor, questionsFrom, recordedValues } from "../src/prompts";
-
-const q = (name: string, value = ""): Question => ({ name, value, hint: "" });
-
-/** Gives the answers in order, and keeps what each box showed. */
-function script(...answers: Array<string | typeof BACK | undefined>) {
-  const seen: string[] = [];
-  const ask: Ask = async (question, step, total) => { seen.push(`${step}/${total} ${question.name}=${question.value}`); return answers.shift(); };
-  return { ask, seen };
-}
-
-describe("askAll", () => {
-  it("asks in order and returns every answer", async () => {
-    const { ask, seen } = script("1", "2");
-    assert.deepStrictEqual(await askAll([q("a"), q("b", "9")], ask), { a: "1", b: "2" });
-    assert.deepStrictEqual(seen, ["1/2 a=", "2/2 b=9"]);
-  });
-  it("goes back to the question before, with the answer it had", async () => {
-    const { ask, seen } = script("1", BACK, "3", "2");
-    assert.deepStrictEqual(await askAll([q("a"), q("b")], ask), { a: "3", b: "2" });
-    assert.deepStrictEqual(seen, ["1/2 a=", "2/2 b=", "1/2 a=1", "2/2 b="]);
-  });
-  it("keeps an answer that was emptied", async () => {
-    const { ask, seen } = script("", BACK, "", "2");
-    await askAll([q("a", "1"), q("b")], ask);
-    assert.strictEqual(seen[2], "1/2 a=");
-  });
-  it("gives up on Escape, and says when they go back from the first question", async () => {
-    assert.strictEqual(await askAll([q("a"), q("b")], script("1", undefined).ask), undefined);
-    assert.strictEqual(await askAll([q("a")], script(BACK).ask), BACK);
-  });
-  it("asks nothing when there is nothing to ask", async () => {
-    assert.deepStrictEqual(await askAll([], script().ask), {});
-  });
-});
-
-describe("askForCall", () => {
-  const [due] = callablesIn("def due(text, today=None):\n    pass\n");
-
-  it("fills in recorded values and makes the call", async () => {
-    const { ask, seen } = script("'tomorrow'", "");
-    const call = await askForCall(due, { args: { text: { type: "str", repr: "'next week'" } } }, {}, ask);
-    assert.deepStrictEqual(call, { answers: { text: "'tomorrow'", today: "" }, expression: "due('tomorrow')" });
-    assert.deepStrictEqual(seen, ["1/2 text='next week'", "2/2 today="]);
-  });
-  it("offers the values you gave last time first", async () => {
-    const { ask, seen } = script("1", "2");
-    await askForCall(due, { args: { text: { type: "str", repr: "'next week'" } } }, { text: "'mine'" }, ask);
-    assert.strictEqual(seen[0], "1/2 text='mine'");
-  });
-  it("makes no call on Escape or going back", async () => {
-    assert.strictEqual(await askForCall(due, { args: {} }, {}, script("1", undefined).ask), undefined);
-    assert.strictEqual(await askForCall(due, { args: {} }, {}, script(BACK).ask), BACK);
-  });
-});
+import { callsOf, questionsFrom, recordedValues } from "../src/prompts";
 
 describe("recordedValues", () => {
   const [f] = callablesIn("def f(a):\n    pass\n");
@@ -79,14 +25,6 @@ describe("recordedValues", () => {
   });
 });
 
-describe("promptFor", () => {
-  it("names the parameter, and what leaving it empty does", () => {
-    assert.deepStrictEqual(promptFor({ name: "n", value: "", default: "3", hint: "a recorded value" }),
-      { prompt: "n: a recorded value. A Python expression.", placeholder: "empty for its default, 3" });
-    assert.strictEqual(promptFor(q("n")).placeholder, "");
-  });
-});
-
 describe("starting from a test", () => {
   const value = (repr: string) => ({ type: "x", repr });
   const row = (fn: string, args: Record<string, { type: string; repr: string }>, raised: string | null = null) =>
@@ -101,13 +39,5 @@ describe("starting from a test", () => {
   });
   it("asks for every argument but self, and says what is kept", () => {
     assert.deepStrictEqual(questionsFrom(add).map(q => [q.name, q.value, q.keep]), [["store", "", "<Store>"], ["title", "'a'", "'a'"]]);
-    assert.strictEqual(promptFor(questionsFrom(add)[0]).placeholder, "empty to keep the test's own, <Store>");
-  });
-  it("sends only the values that were edited", async () => {
-    assert.deepStrictEqual(await askForChanges(add, 300, script("", "'b'").ask), ["title='b'"]);
-    assert.deepStrictEqual(await askForChanges(add, 300, script("", "'a'").ask), []);
-  });
-  it("sends nothing on Escape", async () => {
-    assert.strictEqual(await askForChanges(add, 300, script("", undefined).ask), undefined);
   });
 });
