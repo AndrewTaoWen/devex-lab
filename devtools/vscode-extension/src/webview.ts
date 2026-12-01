@@ -63,6 +63,7 @@ export function panelHtml(a: PanelAssets): string {
 <body>
 <div id="flow">
   <div class="rgbar" id="flbar"></div>
+  <div class="refresh"><label><input type="checkbox" id="refreshon"> Refresh on save</label><span id="refreshnote" role="status"></span></div>
   <p class="legend" id="legend"></p>
   <div class="flsplit">
     <div class="flbox" id="flbox"></div>

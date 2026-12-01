@@ -52,7 +52,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const refresher = new Refresher(async () => {
     const root = findRecording();
     if (root) await runRefresh(setting("command", "repomap"), root);
-  }, status => { if (status.state === "failed") console.warn(`repomap: ${status.message}`); });
+  }, status => panel.showRefresh(status));
   const followSetting = () => refresher.setOn(setting("refreshOnSave", false));
   followSetting();
   context.subscriptions.push(refresher,

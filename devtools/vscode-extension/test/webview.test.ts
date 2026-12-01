@@ -1,4 +1,7 @@
 import * as assert from "assert";
+import * as fs from "fs";
+import * as path from "path";
+import * as vm from "vm";
 import { makeNonce, panelHtml, THEME_TOKENS } from "../src/webview";
 
 const ASSETS = {
@@ -23,7 +26,7 @@ describe("panelHtml", () => {
   });
 
   it("has the elements the Flow view draws into", () => {
-    for (const id of ["flbar", "flbox", "flstep", "flsteps", "legend"]) assert.ok(html.includes(`id="${id}"`), id);
+    for (const id of ["flbar", "flbox", "flstep", "flsteps", "legend", "refreshon", "refreshnote"]) assert.ok(html.includes(`id="${id}"`), id);
   });
 
   it("takes every colour from the editor theme, with Dark Modern as the fallback", () => {
@@ -41,5 +44,44 @@ describe("makeNonce", () => {
     const nonce = makeNonce();
     assert.match(nonce, /^[A-Za-z0-9]{32}$/);
     assert.notStrictEqual(nonce, makeNonce());
+  });
+});
+
+describe("the panel's refresh line", () => {
+  // runs media/host.js against a page with just enough of a DOM, and returns what it does with a status
+  function host() {
+    const el = () => ({ checked: false, className: "", textContent: "", innerHTML: "", on: {} as Record<string, (e: unknown) => void>,
+      addEventListener(type: string, f: (e: unknown) => void) { this.on[type] = f; } });
+    const els: Record<string, ReturnType<typeof el>> = {}, posted: unknown[] = [];
+    let receive: (event: { data: unknown }) => void = () => {};
+    const flow = { draw() {}, reset() {}, goTo() {} };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "..", "media", "host.js"), "utf8"), {
+      acquireVsCodeApi: () => ({ postMessage: (m: unknown) => posted.push(m), getState() {}, setState() {} }),
+      document: { querySelector: (s: string) => els[s] ??= el(), visibilityState: "visible" },
+      window: { addEventListener: (_: string, f: typeof receive) => { receive = f; } },
+      RepomapFlow: { create: () => flow, legend: () => "", util: {} }, Date, Map, Promise,
+    });
+    return { els, posted: () => JSON.parse(JSON.stringify(posted)), show: (status: unknown) => receive({ data: { type: "refresh", status } }) };
+  }
+  const states: Array<[object, boolean, RegExp]> = [
+    [{ state: "off", message: "" }, false, /^$/],
+    [{ state: "idle", message: "" }, true, /save a file to refresh/],
+    [{ state: "waiting", message: "" }, true, /soon/],
+    [{ state: "running", message: "" }, true, /^refreshing…$/],
+    [{ state: "idle", message: "", at: 5 }, true, /^up to date \(/],
+    [{ state: "failed", message: "Not refreshed: a.py:3", at: 5 }, true, /^Not refreshed: a\.py:3$/],
+  ];
+  for (const [status, on, note] of states) {
+    it(`shows ${JSON.stringify(status)}`, () => {
+      const h = host();
+      h.show(status);
+      assert.strictEqual(h.els["#refreshon"].checked, on);
+      assert.match(h.els["#refreshnote"].textContent, note);
+    });
+  }
+  it("asks for the state when it loads, and the switch asks to change the setting", () => {
+    const h = host();
+    h.els["#refreshon"].on.change({ target: { checked: true } });
+    assert.deepStrictEqual(h.posted(), [{ type: "refreshStatus" }, { type: "refreshOnSave", on: true }]);
   });
 });

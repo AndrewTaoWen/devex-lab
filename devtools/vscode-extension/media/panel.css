@@ -18,6 +18,11 @@ button { font: 12px var(--sans); color: var(--vscode-button-secondaryForeground,
   border: 1px solid var(--vscode-button-border, transparent); border-radius: 2px; padding: 3px 10px; cursor: pointer; }
 button:hover { background: var(--vscode-button-secondaryHoverBackground, #3c3c3c); }
 button.primary { font-weight: 600; }  /* Play: grey like the other buttons; blue stays for focus */
+.refresh { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+.refresh label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.refresh input { margin: 0; accent-color: var(--focus); }
+#refreshnote { overflow-wrap: anywhere; white-space: pre-line; }
+#refreshnote.failed { color: var(--un); max-height: 5em; overflow: auto; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; color: var(--muted); font-size: 11px; }
 .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
 .legend > span:last-child { display: none; }  /* the how-to line; the bar already says it */

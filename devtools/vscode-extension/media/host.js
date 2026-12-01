@@ -90,8 +90,19 @@
     flow.goTo(key);
   }
 
+  // whether saving refreshes the recording, and how the last refresh went
+  function showRefresh({state, message, at}) {
+    $("#refreshon").checked = state !== "off";
+    $("#refreshnote").className = state;
+    $("#refreshnote").textContent = {off: "", waiting: "saved, refreshing soon…", running: "refreshing…", failed: message,
+      idle: at ? `up to date (${new Date(at).toLocaleTimeString()})` : "on; save a file to refresh"}[state];
+  }
+  $("#refreshon").addEventListener("change", event => vscode.postMessage({type: "refreshOnSave", on: event.target.checked}));
+  vscode.postMessage({type: "refreshStatus"});
+
   window.addEventListener("message", event => {
     const message = event.data;
+    if (message.type === "refresh") { showRefresh(message.status); return; }
     if (message.id && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); return; }
     if (message.type === "goTo") { goTo(message.key, message.tests, message.switchTest); return; }
     if (message.type === "reload") {
