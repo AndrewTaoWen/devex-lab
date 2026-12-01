@@ -180,7 +180,7 @@ export function callFromAnswers(f: Callable, answers: Record<string, string>): s
   if (!f.className) return `${f.name}(${args})`;
   if (f.name === "__init__") return `${f.className}(${args})`;
   const on = f.receiver === "self" ? (answers.self ?? "").trim() || `${f.className}()` : f.className;
-  return `${/^[\w.]+(\([^()]*\))?$/.test(on) ? on : `(${on})`}.${f.name}(${args})`;
+  return `${/^[A-Za-z_][\w.]*(\([^()]*\))?$/.test(on) ? on : `(${on})`}.${f.name}(${args})`;
 }
 
 // a comma outside brackets and strings would make one answer two arguments
