@@ -11,7 +11,9 @@ came back, in your editor's own theme. It is the same view as `repomap serve`'s 
 
 - **Follow the cursor.** Put the cursor in a function and the panel jumps to its first call, in the test shown or,
   if that test never calls it, in the shortest recorded test that does. Turn it off with **repomap.followCursor**.
-- **Open the code.** Double-click a box to open that function at its first line ("the test" box opens the test).
+- **Open the code.** Double-click a box to open that function at its first line ("the test" box opens the test). Or
+  right-click a box or a line in the call list (Shift+F10 from the keyboard) to go to its code, open it to the side, or
+  preview it in the panel. The preview shows the file as it is now, unsaved edits included.
 - **Lenses.** Above each function a recorded test calls: "3 tests run this" (pick one to follow) and "show flow"
   (its first call in the shortest of them). Turn them off with **repomap.codeLens**.
 - **Run with values.** "run with values…" over every function (tested or not) asks for a call, starting from its
