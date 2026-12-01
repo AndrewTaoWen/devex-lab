@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { Exec, runCall, runFlow, splitCommand } from "../src/cli";
+import { Exec, runCall, runCallFrom, runFlow, splitCommand } from "../src/cli";
 
 // a fake execFile that records what was run and answers with the given output
 function fakeExec(answer: { error?: Error & { code?: string }; stdout?: string; stderr?: string }, seen: string[][]): Exec {
@@ -57,5 +57,14 @@ describe("runCall", () => {
   it("passes on the CLI's message when the call can't be made", async () => {
     await assert.rejects(runCall("repomap", "/repo", "x.py:f(", fakeExec({ error: new Error("exit 1"), stderr: "repomap call: 'f(' is not a Python expression\n" }, [])),
       /is not a Python expression/);
+  });
+});
+
+describe("runCallFrom", () => {
+  it("names the test, the function, which call and each value, so that none can be read as an option", async () => {
+    const seen: string[][] = [];
+    const ok = fakeExec({ stdout: '{"name": "call::x", "steps": 1, "truncated": false, "result": {}}' }, seen);
+    await runCallFrom("repomap", "/repo", { test: "tests/t.py::test_a[-1]", key: "a.py:f", nth: 2, set: ["x=-1", "y='a b'"] }, ok);
+    assert.deepStrictEqual(seen, [["repomap", "call", "--from=tests/t.py::test_a[-1]", "--function=a.py:f", "--nth=2", "--set=x=-1", "--set=y='a b'", "--json"]]);
   });
 });

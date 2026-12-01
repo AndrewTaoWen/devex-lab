@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { callOutcome, callSpec, callTemplate, callablesIn } from "../src/calls";
+import { answerProblem, callFromAnswers, callOutcome, callSpec, callTemplate, callablesIn, changedAnswers, questionsFor, valueAsCode } from "../src/calls";
 
 // shaped like the taskboard example: top-level functions, a class with methods, a nested helper
 const SOURCE = `"""Tasks."""
@@ -81,5 +81,82 @@ describe("callSpec and callOutcome", () => {
   it("says what came back or what was raised", () => {
     assert.strictEqual(callOutcome({ returned: { type: "int", repr: "400" } }), "returned 400");
     assert.strictEqual(callOutcome({ raised: "FormError: 'x' is not a date" }), "raised FormError: 'x' is not a date");
+  });
+});
+
+describe("valueAsCode", () => {
+  const code = (repr: string | null, reprLen?: number) => valueAsCode({ type: "x", repr }, reprLen);
+
+  it("keeps literals as they are, whatever is inside their strings", () => {
+    for (const text of ["'......'", "[1, -2.5, None]", "{'a': (True,), 'b': {1, 2}}", "b'x'", "'<b> = it\\'s ... fine'", "1e+20", "set()"]) {
+      assert.strictEqual(code(text), text);
+    }
+  });
+  it("writes dates with the names that are in scope", () => {
+    assert.strictEqual(code("[datetime.date(2026, 11, 25), datetime.timedelta(days=1)]"), "[date(2026, 11, 25), timedelta(days=1)]");
+    assert.strictEqual(code("'datetime.date(1, 1, 1)'"), "'datetime.date(1, 1, 1)'");
+  });
+  it("has nothing for objects, unknown names, or numbers Python can't read back", () => {
+    for (const text of ["<taskboard.store.TaskStore object at 0x10>", "Task(id=1)", "....../XO....", "nan", "[inf]", null]) {
+      assert.strictEqual(code(text), undefined);
+    }
+    assert.strictEqual(valueAsCode(undefined), undefined);
+  });
+  it("has nothing for a value cut short when it was recorded", () => {
+    assert.strictEqual(code("[1, 2, ...]"), undefined);
+    assert.strictEqual(code("[1, 2…"), undefined);
+    assert.strictEqual(code("'abc...xyz'", 11), undefined);
+    assert.strictEqual(code("'abc...xyz'", 12), "'abc...xyz'");
+  });
+});
+
+describe("questionsFor", () => {
+  const found = callablesIn(SOURCE), named = (name: string) => found.find(f => f.name === name)!;
+
+  it("asks for each parameter, with its default and a recorded value when one can be typed", () => {
+    assert.deepStrictEqual(questionsFor(named("parse_due"), { text: { type: "str", repr: "'next week'" }, today: { type: "X", repr: "<X>" } }),
+      [{ name: "text", value: "'next week'", hint: "a recorded value" }, { name: "today", value: "", hint: "recorded as <X>, which can't be typed" }]);
+    assert.deepStrictEqual(questionsFor(named("fetch")).map(q => [q.name, q.default]), [["url", undefined], ["timeout", "2.0"], ["retries", "3"]]);
+  });
+  it("asks what to call a method on, but not for a constructor or a static method", () => {
+    assert.deepStrictEqual(questionsFor(named("add")).map(q => [q.name, q.value]), [["self", "TaskStore()"], ["title", ""], ["due", ""], ["priority", ""]]);
+    assert.deepStrictEqual(questionsFor(named("__init__")), []);
+    assert.deepStrictEqual(questionsFor(named("make")).map(q => q.name), ["rows", "sort"]);
+  });
+  it("needs an answer only where there is no default", () => {
+    const [url, timeout] = questionsFor(named("fetch"));
+    assert.strictEqual(answerProblem(url, " "), "url needs a value");
+    assert.strictEqual(answerProblem(url, "'x'"), undefined);
+    assert.strictEqual(answerProblem(timeout, ""), undefined);
+  });
+});
+
+describe("callFromAnswers", () => {
+  const found = callablesIn(SOURCE), named = (name: string) => found.find(f => f.name === name)!;
+  const only = (source: string) => callablesIn(source)[0];
+
+  it("leaves out defaults, and names what follows one", () => {
+    assert.strictEqual(callFromAnswers(named("add"), { self: "TaskStore()", title: "'x'", due: "", priority: "'low'" }), "TaskStore().add('x', priority='low')");
+    assert.strictEqual(callFromAnswers(named("fetch"), { url: "'u'", timeout: "", retries: "5" }), "fetch('u', retries=5)");
+  });
+  it("fills in positional-only defaults that can't be skipped", () => {
+    assert.strictEqual(callFromAnswers(only("def f(a, b=1, c=2, /, d=3):\n    pass\n"), { a: "0", c: "9", d: "" }), "f(0, 1, 9)");
+  });
+  it("calls constructors, class methods and static methods on the class", () => {
+    assert.strictEqual(callFromAnswers(named("make"), { rows: "{}" }), "TaskStore.make({})");
+    assert.strictEqual(callFromAnswers(named("__init__"), {}), "TaskStore()");
+    assert.strictEqual(callFromAnswers(callablesIn("class A:\n    @classmethod\n    def new(cls, n):\n        pass\n")[0], { n: "1" }), "A.new(1)");
+  });
+  it("brackets an answer that would read as two arguments, and an object that isn't a plain call", () => {
+    assert.strictEqual(callFromAnswers(only("def f(a):\n    pass\n"), { a: "1, 2" }), "f((1, 2))");
+    assert.strictEqual(callFromAnswers(only("def f(a):\n    pass\n"), { a: "('a, b', [1, 2])" }), "f(('a, b', [1, 2]))");
+    assert.strictEqual(callFromAnswers(named("add"), { self: "a or TaskStore()", title: "1" }), "(a or TaskStore()).add(1)");
+  });
+});
+
+describe("changedAnswers", () => {
+  it("sends only what was changed: an answer left alone or emptied stays the test's own", () => {
+    const questions = [{ name: "store", value: "", hint: "" }, { name: "title", value: "'a'", hint: "" }, { name: "due", value: "'b'", hint: "" }, { name: "n", value: "1", hint: "" }];
+    assert.deepStrictEqual(changedAnswers(questions, { store: "", title: "'a' ", due: "'c'", n: "" }), ["due='c'"]);
   });
 });
