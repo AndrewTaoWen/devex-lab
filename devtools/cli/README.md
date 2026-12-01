@@ -272,6 +272,21 @@ repo with no tests. Runs never count as tests: impact, test picking and metrics 
 `graph update` leave runs alone. Calling the same expression again replaces its run. Like `calls.json`, `runs.json`
 holds real values, so keep it local.
 
+### From a recorded test: `repomap call --from`
+
+Some values can't be typed: a store with tasks in it, an open client, `self`. Start from a test that already makes the
+call, and change only what you want:
+
+```
+repomap call --from tests/test_app.py::test_add_task_shows_on_the_list \
+  --function taskboard/views.py:create_task --set "form={'title': 'Walk dog', 'due': 'today'}"
+```
+
+repomap re-runs that test up to the call (`--nth N` for a later one), uses your values for the parameters you `--set`
+and the test's own objects for the rest, records what the call does, and stops the test there; its fixtures still clean
+up. Everything before the call runs for real, like running the test. The suite's recording doesn't change. Functions that
+use `super()` or variables of an enclosing function, generators and async functions are refused.
+
 ### Whole commands: `repomap trace`
 
 `repomap trace -- CMD` does the same for a Python command: a script (`python scripts/plan_week.py "Buy milk" tomorrow`,

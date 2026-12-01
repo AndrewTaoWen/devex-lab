@@ -173,6 +173,57 @@ def call(spec, memory, trace):
                    expr=expr)
 
 
+def call_from_test(test, key, nth, sets, memory, calls, trace):
+    """Re-run a recorded test up to its nth call of the function, replace the arguments in sets ("name=expression"), and
+    save what that call does as a run. The arguments left alone are the test's own objects (_plugin/repomap_replay)."""
+    if not key or ":" not in key:
+        sys.exit("repomap call --from needs --function KEY, e.g. taskboard/forms.py:parse_due")
+    chosen = {}
+    for item in sets:
+        name, sep, expr = item.partition("=")
+        if not sep or not name.strip().isidentifier():
+            sys.exit(f"repomap call: --set needs NAME=EXPRESSION, not {item!r}")
+        try:
+            compile(expr.strip(), "<repomap call>", "eval")
+        except SyntaxError as error:
+            sys.exit(f"repomap call: {name.strip()}={expr.strip()} is not a Python expression ({error.msg})")
+        chosen[name.strip()] = expr.strip()
+    recorded = calls.get(test)
+    if recorded is None:
+        sys.exit(f"repomap call: no recorded test {test}. See 'repomap flow tests'.")
+    seqs = [row[0] for row in recorded["rows"] if row[3] == key]
+    if not 1 <= nth <= len(seqs):
+        sys.exit(f"repomap call: {test} has {len(seqs)} recorded calls of {key}, so there is no call {nth}.")
+    # count within the part of the test the call is in: a shared fixture may run in this test now and not when recording
+    call_seq, teardown_seq = recorded.get("call_seq"), recorded.get("teardown_seq")
+    phase_of = lambda seq: ("setup" if call_seq is not None and seq < call_seq else  # noqa: E731
+                            "cleanup" if teardown_seq is not None and seq >= teardown_seq else "test")
+    seq = seqs[nth - 1]
+    place = sum(1 for other in seqs if other <= seq and phase_of(other) == phase_of(seq))
+    module = re.sub(r"(/__init__)?\.py$", "", key.split(":")[0]).replace("/", ".")
+    short_name = key.split(":", 1)[1]
+    with tempfile.TemporaryDirectory() as folder:
+        out = os.path.join(folder, "result.json")
+        spec = dict(test=test, key=key, phase=phase_of(seq), nth=place, set=chosen, package=module.split(".")[0], out=out)
+        raw = trace(memory, [test], Path(folder) / "map.json", plugin="repomap_replay",
+                    extra_env={"REPOMAP_REPLAY": json.dumps(spec)})
+        try:
+            result = json.loads(Path(out).read_text())
+        except (OSError, ValueError):
+            why = "\n".join(line for line in raw["output"].splitlines() if line.startswith(("E  ", "ERROR")))[-1000:]
+            sys.exit(f"repomap call: {test} no longer reaches call {nth} of {short_name}." + (f"\n{why}" if why else ""))
+    if "refused" in result:
+        sys.exit(f"repomap call: can't call {short_name} from {test}: {result['refused']}.")
+    expr = f"{short_name}({', '.join(f'{name}={value}' for name, value in chosen.items())})"
+    name = f"{PREFIX}{module}:{expr} in {test}" + (f" (call {nth})" if nth > 1 else "")
+    run = dict(result.pop("run"), result=result, made=time.time(), spec=dict(test=test, function=key, nth=nth, set=chosen),
+               module=module, expr=expr)
+    runs = load()
+    runs[name] = run
+    save(runs)
+    return dict(run, name=name)
+
+
 def replay(name):
     """A saved run in the shape the Flow view takes for a test, or None if there is no such run."""
     run = load().get(name)
