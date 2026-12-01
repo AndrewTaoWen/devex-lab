@@ -11,7 +11,10 @@
 //   host.rerender()   redraws the view (the page redraws its legend too)
 //   host.active()     false when the Flow view is hidden, so Play stops
 //   host.emptyNote    text shown when no test has a recorded call order
-//   host.open(key)    optional: double-clicking a box opens that function's code ("test" for the test itself)
+//   host.open(key, side)  optional: opens that function's code ("test" for the test itself), beside the current editor
+//                     if side. Double-clicking a box opens its code; with host.open, boxes and lines get a right-click menu
+//   host.source(key)  optional: promises {file, start, code}, a function's code as it is now, or {error}; with it the
+//                     menu offers a preview
 // Needs d3 on the page and the colour tokens that flow.css uses.
 (function () {
   "use strict";
@@ -211,6 +214,98 @@
     return {close};
   }
 
+  // Python as HTML: strings, comments, keywords, numbers and the name being defined, in the view's own colours
+  const PYTHON = /("""[\s\S]*?(?:"""|$)|\'\'\'[\s\S]*?(?:\'\'\'|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(#[^\n]*)|\b(def|class)(\s+)(\w+)|\b(and|as|assert|async|await|break|case|continue|del|elif|else|except|False|finally|for|from|global|if|import|in|is|lambda|match|None|nonlocal|not|or|pass|raise|return|True|try|while|with|yield)\b|\b(\d[\w.]*)/g;
+  function pythonHtml(code) {
+    let out = "", at = 0;
+    for (const m of code.matchAll(PYTHON)) {
+      out += esc(code.slice(at, m.index));
+      const [whole, string, comment, define, space, name, keyword] = m;
+      const span = (cls, text) => `<span class="${cls}">${esc(text)}</span>`;
+      out += string ? span("cs", string) : comment ? span("cc", comment) : define ? span("ck", define) + space + span("cf", name)
+        : span(keyword ? "ck" : "cn", whole);
+      at = m.index + whole.length;
+    }
+    return out + esc(code.slice(at));
+  }
+
+  // A function's code in a pop-up over the view, with line numbers. Escape, × or a click elsewhere closes it.
+  function createPreview(host) {
+    const box = document.createElement("div");
+    box.id = "flpreview"; box.className = "flpreview"; box.hidden = true;
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Code preview");
+    document.body.append(box);
+    let asked = 0, from = null;
+
+    async function show(key) {
+      const mine = ++asked;
+      from = document.activeElement;
+      const source = await host.source(key).catch(error => ({error: error.message}));
+      if (mine !== asked) return;  // another preview was asked for, or this one was closed
+      const head = source.error ? "" : `${source.file}:${source.start}`;
+      box.innerHTML = `<div class="flphead"><span class="mono">${esc(head)}</span><button data-act="open">Go to code</button><button data-act="close" aria-label="Close the preview">×</button></div>` +
+        (source.error ? `<p class="note err">${esc(source.error)}</p>` : `<div class="flpcode" tabindex="0"><pre class="flpn" aria-hidden="true"></pre><pre class="flpc"></pre></div>`);
+      if (!source.error) {
+        box.querySelector(".flpn").textContent = source.code.split("\n").map((_, k) => source.start + k).join("\n");
+        box.querySelector(".flpc").innerHTML = pythonHtml(source.code);
+      }
+      box.querySelector('[data-act="open"]').onclick = () => { close(); host.open(key); };
+      box.querySelector('[data-act="close"]').onclick = () => close(true);
+      box.hidden = false;
+      (box.querySelector(".flpcode") || box.querySelector('[data-act="close"]')).focus();
+    }
+    function close(refocus) {
+      asked++;
+      if (box.hidden) return;
+      box.hidden = true;
+      if (refocus && from && from.isConnected) from.focus();
+    }
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !box.hidden) { e.preventDefault(); close(true); } });
+    document.addEventListener("mousedown", e => { if (!box.contains(e.target)) close(); });
+    return {show, close};
+  }
+
+  // The right-click menu of a box or a line in the call list. options(key) gives [[label, action]]; none, no menu.
+  function createCodeMenu(options) {
+    const box = document.createElement("div");
+    box.id = "flcode"; box.className = "flmenu flcode"; box.hidden = true;
+    box.setAttribute("role", "menu");
+    document.body.append(box);
+    let from = null;
+
+    function close(refocus) {
+      if (box.hidden) return;
+      box.hidden = true;
+      if (refocus && from && from.isConnected) from.focus();
+      from = null;
+    }
+    // returns false when this key has no options, so the caller can leave the event alone
+    function open(key, x, y, focused) {
+      const list = options(key);
+      if (!list.length) { close(); return false; }
+      box.innerHTML = list.map(([label], k) => `<button role="menuitem" data-k="${k}">${esc(label)}</button>`).join("");
+      list.forEach(([, action], k) => { box.children[k].onclick = () => { close(true); action(); }; });
+      box.hidden = false;
+      box.style.left = Math.max(4, Math.min(x, innerWidth - box.offsetWidth - 4)) + "px";
+      box.style.top = Math.max(4, Math.min(y, innerHeight - box.offsetHeight - 4)) + "px";
+      from = focused;
+      box.children[0].focus();
+      return true;
+    }
+    box.addEventListener("keydown", e => {
+      const rows = [...box.children], at = rows.indexOf(document.activeElement);
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+      else if (e.key === "Tab") { e.preventDefault(); close(true); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); rows[(at + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length].focus(); }
+    });
+    document.addEventListener("mousedown", e => { if (!box.contains(e.target)) close(); });
+    addEventListener("blur", () => close());
+    addEventListener("resize", () => close());
+    document.addEventListener("scroll", () => close(), true);
+    return {open, close};
+  }
+
   function create(el, host) {
     const FL = {step: 0, timer: null, cache: null, find: "", findNote: "", jumpTo: null, nodeSel: null, edgeSel: null};
     const S = host.state;
@@ -220,6 +315,33 @@
         : host.functions().map(([name]) => ({value: name, note: ""})),
       pick: (id, value) => id === "fltest" ? pickTest(value) : find(value),
     });
+
+    const codeMenu = createCodeMenu(key => !host.open || (key === "test" && /^(call|run)::/.test(S.test || "")) ? [] : [
+      ["Go to code", () => host.open(key)],
+      ["Open code to the side", () => host.open(key, true)],
+      ...(host.source ? [["Preview code", () => preview.show(key)]] : []),
+    ]);
+    const preview = createPreview(host);
+    // the box or call-list line an event happened on
+    function codeTarget(e) {
+      const box = e.target.closest(".fln"), li = e.target.closest("#flsteps li, .flsteps li");
+      if (box) return {key: d3.select(box).datum().key, focused: box};
+      if (li && !e.target.closest(".flfull")) return {key: FL.cache.steps[+li.dataset.k].unit, focused: li.querySelector(".flx")};
+      return null;
+    }
+    for (const area of [el.box, el.steps]) {
+      area.addEventListener("contextmenu", e => {
+        const at = codeTarget(e);
+        if (at && codeMenu.open(at.key, e.clientX, e.clientY, at.focused)) e.preventDefault();
+      });
+      area.addEventListener("keydown", e => {
+        if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+        const at = codeTarget(e);
+        if (!at) return;
+        const place = at.focused.getBoundingClientRect();
+        if (codeMenu.open(at.key, place.left + 8, place.bottom, at.focused)) e.preventDefault();
+      });
+    }
 
     function pickTest(name) {
       if (name === S.test || !S.tests || !S.tests.some(([test]) => test === name)) return;
