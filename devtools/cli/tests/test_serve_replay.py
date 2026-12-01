@@ -43,7 +43,7 @@ def test_a_capped_recording_says_it_was_cut(shop):
 def test_unknown_test_is_an_empty_run(shop):
     repomap(shop, "graph", "update")
     assert in_repo(shop, lambda: cli.ui_replay("tests/nope.py::test_nothing")) == dict(
-        test="tests/nope.py::test_nothing", steps=0, truncated=False, rows=[])
+        test="tests/nope.py::test_nothing", steps=0, truncated=False, rows=[], call_seq=None, teardown_seq=None)
 
 
 def test_export_carries_replays_unless_too_big(shop, monkeypatch):

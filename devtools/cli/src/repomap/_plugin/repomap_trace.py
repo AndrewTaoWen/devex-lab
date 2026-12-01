@@ -17,14 +17,16 @@ Output JSON:
   edges:     [[caller, callee], ...] with REPOMAP_EDGES=1; caller "<test>" for calls from test code
   functions: {"rel/file.py:Qual.name": {"first": line, "calls": n, "args": {name: summary},
               "returns": summary, "raises": {exc type: n}}}
-  calls:     {nodeid: {"steps": n, "truncated": bool,
+  calls:     {nodeid: {"steps": n, "truncated": bool, "call_seq": n, "teardown_seq": n,
               "rows": [[seq, depth, parent_seq, function, args, ret, raised], ...]}}
+             call_seq is the first row of the test body and teardown_seq the first row of teardown, so rows
+             before call_seq ran in setup (fixtures, setup_method); either is null if that phase never began.
              Every package function call in the test, in order (setup, call and teardown together). seq counts
              from 0, depth 1 means called from test code (or from code outside the package), parent_seq is the
              caller's row. args maps name -> {"type", "repr"}, ret is {"type", "repr"}, raised is the exception
              type that left the function, or null. self/cls keep only their type. At most REPOMAP_STEPS rows per
              test (default 500, 0 turns call order off); REPOMAP_VALUES=0 drops args/ret; REPOMAP_REPR sets the
-             repr length (default 80). Values come from your tests, so they can hold fixture secrets: keep the
+             repr length (default 300). Values come from your tests, so they can hold fixture secrets: keep the
              output local.
 """
 import json, os, reprlib, sys
@@ -132,6 +134,7 @@ class Recorder:
         self.steps = 0
         self.stack = []  # [code, seq] of package frames currently running, innermost last
         self.suspended = {}  # id(generator frame) -> seq, so a resumed generator continues its own row
+        self.phase_seq = {"call": None, "teardown": None}  # row where the test body and teardown begin
 
     def is_mine(self, code):
         r = self.mine.get(code)
@@ -268,6 +271,7 @@ class Recorder:
         self.calls.clear()
         if STEPS:
             self.rows, self.steps, self.stack, self.suspended = [], 0, [], {}
+        self.phase_seq = {"call": None, "teardown": None}
         mon.restart_events()
 
     def end_test(self, nodeid, outcome):
@@ -280,7 +284,13 @@ class Recorder:
         self.lines = None
         if self.rows is not None:
             # the same list keeps growing if teardown still runs after a failed call phase
-            self.calls_out[nodeid] = {"steps": self.steps, "truncated": self.steps > STEPS, "rows": self.rows}
+            self.calls_out[nodeid] = {"steps": self.steps, "truncated": self.steps > STEPS, "rows": self.rows,
+                                      "call_seq": self.phase_seq["call"], "teardown_seq": self.phase_seq["teardown"]}
+
+    def mark_phase(self, phase):
+        """Note the row where the test body ('call') or teardown begins."""
+        if self.rows is not None and self.phase_seq[phase] is None:
+            self.phase_seq[phase] = len(self.rows)
 
     def dump(self):
         mon.set_events(TOOL, 0)
@@ -309,6 +319,16 @@ def pytest_runtest_setup(item):
         if defs and defs[-1].scope != "function":
             keys.append((name, defs[-1].baseid))
     REC.uses[item.nodeid] = keys
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_call(item):
+    REC.mark_phase("call")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_teardown(item):
+    REC.mark_phase("teardown")
 
 
 @pytest.hookimpl(hookwrapper=True)

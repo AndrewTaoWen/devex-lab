@@ -15,6 +15,7 @@
   --chg: #c2410c; --chg-soft: #fbe6da; --l1: #b7791f; --l1-soft: #f6ead2; --l2: #d6b25e;
   --heat: #2856c7; --empty: #c7ccd5; --add: #1f7a4d;
   --un: #c62828; --un-soft: #fbe3e3; --slow: #1b2230; --fast: #b5179e;
+  --setup: #0f766e; --setup-soft: #dcf2ee;
   --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
@@ -23,6 +24,7 @@
   --chg: #fb8b52; --chg-soft: #3b2216; --l1: #e3b552; --l1-soft: #33290f; --l2: #8f7a3f;
   --heat: #7ea2ff; --empty: #3a4250; --add: #5fcf94;
   --un: #ff6b6b; --un-soft: #3d1c1f; --slow: #e3e7ee; --fast: #f472d0;
+  --setup: #4fc4b5; --setup-soft: #12302d;
   color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #11151c; --panel: #181d26; --fg: #e3e7ee; --muted: #98a1b2; --line: #2a313d;
@@ -30,6 +32,7 @@
   --chg: #fb8b52; --chg-soft: #3b2216; --l1: #e3b552; --l1-soft: #33290f; --l2: #8f7a3f;
   --heat: #7ea2ff; --empty: #3a4250; --add: #5fcf94;
   --un: #ff6b6b; --un-soft: #3d1c1f; --slow: #e3e7ee; --fast: #f472d0;
+  --setup: #4fc4b5; --setup-soft: #12302d;
   color-scheme: dark }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--sans); }
@@ -234,7 +237,13 @@ svg.fade .ge.hl { stroke-opacity: .95; }
 .fle.main path { stroke-width: 3.4; }
 .fln.main rect { stroke: var(--fg); stroke-width: 2.2; }
 .fln.main text:not(.sub) { font-weight: 700; }
-.fln:not(.main):not(.test) text:not(.sub) { fill: var(--muted); }
+.fln:not(.main):not(.test):not(.setup) text:not(.sub) { fill: var(--muted); }
+/* setup: calls a fixture makes before the test body (and cleanup after it), told apart by colour, not weight */
+.fln.setup rect { fill: var(--setup-soft); stroke: var(--setup); stroke-dasharray: 5 3; }
+.fln.setup text:not(.sub) { fill: var(--setup); }
+.fle.setup path { stroke: var(--setup); stroke-opacity: .7; stroke-dasharray: 5 3; }
+.fle.setup text { fill: var(--setup); }
+.flsteps li.setup .fn { color: var(--setup); }
 .fln.main.cur rect { stroke: var(--chg); stroke-width: 3; }
 .fle.main.cur path { stroke-width: 4; }
 .fle.done path { stroke: var(--accent); stroke-opacity: .55; }
@@ -1115,24 +1124,35 @@ function flowSteps(rows) {
     if (unit.endsWith(":<module level>") || inModule) { FL_SKIP.add(k); return; }
     if (parentStep !== null && steps[parentStep].unit === unit) { keep.set(k, parentStep); return; }  // nested code
     keep.set(k, steps.length);
-    steps.push({unit, r, parent: parentStep});
+    steps.push({unit, r, parent: parentStep, row: k, phase: rowPhase(k)});
   });
   return steps;
 }
 const FL_SKIP = new Set();
+// which part of the test a recorded row ran in: 'setup' (fixtures before the body), 'test' or 'cleanup' (teardown);
+// recordings made before phases were noted count every row as 'test'
+function rowPhase(k) {
+  const callSeq = RP.run && RP.run.call_seq, teardownSeq = RP.run && RP.run.teardown_seq;
+  if (callSeq !== null && callSeq !== undefined && k < callSeq) return "setup";
+  if (teardownSeq !== null && teardownSeq !== undefined && k >= teardownSeq) return "cleanup";
+  return "test";
+}
 
 function flowLayout(steps) {
   const depth = [], nodes = new Map(), edges = new Map();
   nodes.set("test", {key: "test", col: 0, row: 0, label: "the test", sub: shortTest(RP.test)});
   steps.forEach((st, k) => {
     depth[k] = st.parent === null ? 1 : depth[st.parent] + 1;
-    if (!nodes.has(st.unit)) nodes.set(st.unit, {key: st.unit, col: depth[k], first: k, label: short(st.unit).split(".").slice(-2).join("."), sub: file(st.unit), main: false});
+    if (!nodes.has(st.unit)) nodes.set(st.unit, {key: st.unit, col: depth[k], first: k, label: short(st.unit).split(".").slice(-2).join("."), sub: file(st.unit), main: false, setup: true});
     const from = st.parent === null ? "test" : steps[st.parent].unit, id = from + ">" + st.unit;
     // the main path: calls that hand work from one file to another (route -> view -> form, store, page), plus what
     // the test calls first; a call inside the same file is a helper
-    if (from === "test" || file(from) !== file(st.unit)) nodes.get(st.unit).main = true;
+    // a function counts as setup only when every call to it ran in setup or cleanup
+    if (st.phase === "test") nodes.get(st.unit).setup = false;
+    if (st.phase === "test" && (from === "test" || file(from) !== file(st.unit))) nodes.get(st.unit).main = true;
     if (from === st.unit) return;
-    if (!edges.has(id)) edges.set(id, {id, from, to: st.unit, steps: []});
+    if (!edges.has(id)) edges.set(id, {id, from, to: st.unit, steps: [], setup: true});
+    if (st.phase === "test") edges.get(id).setup = false;
     edges.get(id).steps.push(k);
   });
   const cols = [];
@@ -1145,7 +1165,8 @@ function flowLayout(steps) {
     col.forEach((n, i) => { n.x = x; n.y = top + i * RH; n.w = w; n.h = 38; });
     x += w + GAP;
   });
-  for (const e of edges.values()) e.main = nodes.get(e.to).main && (e.from === "test" || (nodes.get(e.from).main && file(e.from) !== file(e.to)));
+  for (const n of nodes.values()) if (n.setup) n.main = false;
+  for (const e of edges.values()) e.main = !e.setup && nodes.get(e.to).main && (e.from === "test" || (nodes.get(e.from).main && file(e.from) !== file(e.to)));
   const H = top + Math.max(...cols.map(c => (c || []).length)) * RH + 30;
   return {nodes, edges, W: x - GAP + 24, H, steps};
 }
@@ -1217,7 +1238,7 @@ function buildFlow() {
     const indent = "&nbsp;&nbsp;".repeat(Math.min(depthOf(steps, k) - 1, 12)), args = flowArgs(st.r.args);
     const out = st.r.raised ? `<span class="x">raised ${esc(clip(st.r.raised, 140))}</span>` : `<span class="r">${esc(clip(tidy(showVal(st.r.ret)), 140))}</span>`;
     const full = `${nodes.get(st.unit).label}(${args}) → ${st.r.raised ? "raised " + st.r.raised : tidy(showVal(st.r.ret))}`;
-    return `<li data-k="${k}" title="${esc(full)}"><button class="flx" data-x="${k}" aria-expanded="false" aria-label="Show the whole values of call ${k + 1}">▸</button><span class="i">${k + 1}</span><span class="ln">${indent}${esc(nodes.get(st.unit).label)}(<span class="a">${esc(clip(args, 140))}</span>) → ${out}</span><div class="flfull" hidden></div></li>`;
+    return `<li data-k="${k}"${st.phase !== "test" ? ` class="setup" data-phase="${st.phase}"` : ""} title="${esc(full)}"><button class="flx" data-x="${k}" aria-expanded="false" aria-label="Show the whole values of call ${k + 1}">▸</button><span class="i">${k + 1}</span><span class="ln">${indent}<span class="fn">${esc(nodes.get(st.unit).label)}</span>(<span class="a">${esc(clip(args, 140))}</span>) → ${out}</span><div class="flfull" hidden></div></li>`;
   }).join("");
 }
 // a value in full; a list, tuple or set of 2+ items gets one item per line, so its order is easy to compare
@@ -1251,8 +1272,8 @@ function styleFlow(step) {
   const {steps} = FL.cache;
   if (!steps.length) return;
   const cur = steps[step], seen = new Set(steps.slice(0, step + 1).map(st => st.unit));
-  FL.nodeSel.attr("class", d => `fln${d.key === "test" ? " test" : ""}${d.main ? " main" : ""}${d.key === cur.unit ? " cur" + (cur.r.raised ? " raised" : "") : ""}${d.key !== "test" && !seen.has(d.key) ? " future" : ""}`);
-  FL.edgeSel.attr("class", e => `fle${e.main ? " main" : ""}${e.steps.includes(step) ? " cur" : e.steps.some(k => k < step) ? " done" : ""}`);
+  FL.nodeSel.attr("class", d => `fln${d.key === "test" ? " test" : ""}${d.main ? " main" : ""}${d.setup ? " setup" : ""}${d.key === cur.unit ? " cur" + (cur.r.raised ? " raised" : "") : ""}${d.key !== "test" && !seen.has(d.key) ? " future" : ""}`);
+  FL.edgeSel.attr("class", e => `fle${e.main ? " main" : ""}${e.setup ? " setup" : ""}${e.steps.includes(step) ? " cur" : e.steps.some(k => k < step) ? " done" : ""}`);
   // on each arrow: what went in and what came back, for its latest call so far
   // the arrow in use carries what went in and what came back; the list below has every call's values
   FL.edgeSel.each(function (e) {
@@ -1279,7 +1300,7 @@ function styleFlow(step) {
 
 function flowLegend() {
   return `<span><i style="background:var(--accent-soft);border:1px solid var(--accent)"></i>the test</span><span><i style="background:var(--chg-soft);border:2px solid var(--chg)"></i>this call</span>` +
-    `<span><i style="border:2px solid var(--fg)"></i><b>main path</b>: hands work to another file</span><span><i style="border:1px solid var(--line)"></i>helper inside the same file</span><span><i style="border-top:2px solid var(--accent);height:0;border-radius:0"></i>called already</span><span class="mono" style="color:var(--accent)">→ passed in</span><span class="mono" style="color:var(--add)">← came back</span><span class="mono" style="color:var(--chg)">✕ raised</span>` +
+    `<span><i style="border:2px solid var(--fg)"></i><b>main path</b>: hands work to another file</span><span><i style="border:1px solid var(--line)"></i>helper inside the same file</span><span><i style="background:var(--setup-soft);border:1.5px dashed var(--setup)"></i><b style="color:var(--setup)">setup</b>: fixtures that run before the test (and clean up after)</span><span><i style="border-top:2px solid var(--accent);height:0;border-radius:0"></i>called already</span><span class="mono" style="color:var(--accent)">→ passed in</span><span class="mono" style="color:var(--add)">← came back</span><span class="mono" style="color:var(--chg)">✕ raised</span>` +
     `<span>Each box is a function, further right means deeper in the calls. Press Play, or click a box or a line in the list</span>`;
 }
 

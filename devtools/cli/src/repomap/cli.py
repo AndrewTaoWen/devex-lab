@@ -798,8 +798,9 @@ def ui_replay(test=None):
     if test is None:
         return [[name, steps, bool(cut)] for name, steps, cut in
                 db.execute("SELECT test, steps, truncated FROM test_runs WHERE steps > 0 ORDER BY test")]
-    run = db.execute("SELECT steps, truncated FROM test_runs WHERE test = ?", (test,)).fetchone()
-    return dict(test=test, steps=run[0] if run else 0, truncated=bool(run and run[1]), rows=graph.test_calls(db, test))
+    run = db.execute("SELECT steps, truncated, call_seq, teardown_seq FROM test_runs WHERE test = ?", (test,)).fetchone()
+    return dict(test=test, steps=run[0] if run else 0, truncated=bool(run and run[1]), rows=graph.test_calls(db, test),
+                call_seq=run[2] if run else None, teardown_seq=run[3] if run else None)
 
 
 def ui_replay_all():

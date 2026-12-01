@@ -56,3 +56,20 @@ def test_whole_lists_are_recorded(taskboard):
     went_in, came_back = rows[-1]["args"]["tasks"]["repr"], rows[-1]["ret"]["repr"]
     assert not went_in.endswith("…") and not came_back.endswith("…")
     assert went_in.count("Task(") == 3 and came_back.index("Pay rent") < came_back.index("Water plants")
+
+
+def test_the_start_of_the_test_body_is_noted(taskboard):
+    """The recording notes which row the test body starts at, so calls made by fixtures before it can be told
+    apart: create_app runs before that row, and the request the test sends runs after it."""
+    previous_dir = os.getcwd()
+    os.chdir(taskboard)
+    try:
+        call_seq, teardown_seq = graph.connect().execute(
+            "SELECT call_seq, teardown_seq FROM test_runs WHERE test = ?", (ADD_TASK,)).fetchone()
+    finally:
+        os.chdir(previous_dir)
+    rows = calls(taskboard, ADD_TASK)
+    assert call_seq > 0
+    assert any(row["function"].endswith("create_app") for row in rows[:call_seq])
+    assert not any(row["function"].endswith("create_app") for row in rows[call_seq:])
+    assert teardown_seq is None or teardown_seq >= call_seq
