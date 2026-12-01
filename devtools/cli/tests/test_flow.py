@@ -45,6 +45,35 @@ def test_add_task_flow_shows_the_form_reaching_the_parser(task_server):
     assert report["arrows"] >= len(report["boxes"]) - 1
 
 
+def test_right_click_offers_the_code(task_server):
+    """Right-clicking a box or a line offers to open its code, here or to the side, and asks for the right function.
+    Escape closes the menu and Shift+F10 opens it from the keyboard."""
+    report = page_check(task_server, "flowmenu", ADD_TASK)
+    assert report["options"] == ["Go to code", "Open code to the side", "Preview code"]
+    assert report["escaped"] and report["closed"]
+    first = report["box"]
+    assert report["asked"] == [[first, False], [first, True], [first, True], ["test", False]]
+
+
+def test_preview_shows_the_code(task_server):
+    """Preview code shows the function's file, line numbers and code, coloured as Python: a '#' inside a string is not a
+    comment, and '<' is shown as it is. Escape or a click elsewhere closes it; code that can't be found says so."""
+    report = page_check(task_server, "flowmenu", ADD_TASK)
+    preview = report["preview"]
+    assert preview["head"] == "src/app.py:9" and preview["numbers"] == "9\n10\n11"
+    assert preview["code"] == 'def f(x):\n    """a <b> doc"""\n    return "#no", 12  # yes'
+    assert preview["parts"] == [["ck", "def"], ["cf", "f"], ["cs", '"""a <b> doc"""'], ["ck", "return"], ["cs", '"#no"'],
+                                ["cn", "12"], ["cc", "# yes"]]
+    assert report["previewEscaped"] and report["previewAway"]
+    assert report["previewError"] == "Couldn't find its code."
+
+
+def test_the_page_has_no_code_menu_without_an_editor(task_server):
+    """The browser page has no editor to open code in, so its Flow view has no options to show."""
+    report = page_check(task_server, "flow", ADD_TASK, "5")
+    assert report["current"] == ["taskboard/forms.py:read_task_form"] and report["codeMenu"] == 0
+
+
 def test_the_test_list_opens_under_its_box(task_server):
     """Clicking the Test box lists every recorded test right under it, whatever the box holds. Typing narrows the list
     to names with every word typed; Escape puts the box back; Enter or a click picks."""
