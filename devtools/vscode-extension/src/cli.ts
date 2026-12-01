@@ -1,0 +1,73 @@
+// Runs the repomap CLI and reads its JSON. The extension keeps no server: each question is one short CLI run
+// against the recording in .repomap/ (see 'repomap flow' in devtools/cli/README.md).
+import { execFile } from "child_process";
+
+/** One recorded test: [name, number of calls, whether recording stopped at the cap]. */
+export type RecordedTest = [string, number, boolean];
+
+/** One test's calls in order, as 'repomap flow run TEST --json' prints them. */
+export interface RecordedRun {
+  test: string;
+  steps: number;
+  truncated: boolean;
+  call_seq: number | null;
+  teardown_seq: number | null;
+  rows: Array<{
+    seq: number;
+    depth: number;
+    parent_seq: number | null;
+    function: string;
+    args: Record<string, { type: string; repr: string | null }> | null;
+    ret: { type: string; repr: string | null } | null;
+    raised: string | null;
+  }>;
+}
+
+/** A function some recorded test calls: where it is and the tests that call it, fewest calls first. */
+export interface RecordedFunction {
+  key: string;
+  path: string;
+  start: number;
+  end: number;
+  tests: string[];
+}
+
+/** The shape of child_process.execFile that runCli needs, so tests can pass a fake. */
+export type Exec = (
+  file: string,
+  args: string[],
+  options: { cwd: string; maxBuffer: number },
+  done: (error: Error | null, stdout: string, stderr: string) => void,
+) => void;
+
+/** Splits the 'repomap.command' setting ("repomap", "python -m repomap", "/venv/bin/repomap") into a program and
+ *  its first arguments. Quotes keep a path with spaces together. */
+export function splitCommand(command: string): string[] {
+  const parts = command.match(/"[^"]*"|'[^']*'|\S+/g) || [];
+  const words = parts.map(part => part.replace(/^(["'])(.*)\1$/, "$2"));
+  return words.length ? words : ["repomap"];
+}
+
+/** Runs 'repomap flow ACTION [TEST] --json' in the folder that holds .repomap and returns the parsed output. The
+ *  error says what to do: install repomap, point the setting at it, or record the tests first. */
+export function runFlow<T>(command: string, cwd: string, action: "tests" | "run" | "functions", test?: string,
+                           exec: Exec = execFile as unknown as Exec): Promise<T> {
+  const [program, ...first] = splitCommand(command);
+  const args = [...first, "flow", action, ...(test ? [test] : []), "--json"];
+  return new Promise((resolve, reject) => {
+    exec(program, args, { cwd, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) {
+        const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
+        reject(new Error(missing
+          ? `Couldn't find '${program}'. Install repomap (pip install repomap) or set 'repomap.command'.`
+          : (stderr || error.message).trim()));
+        return;
+      }
+      try {
+        resolve(JSON.parse(stdout) as T);
+      } catch {
+        reject(new Error(`repomap printed something that isn't JSON: ${stdout.slice(0, 200)}`));
+      }
+    });
+  });
+}

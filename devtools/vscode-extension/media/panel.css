@@ -1,0 +1,33 @@
+/* The Flow panel around flow.css: the editor's fonts and controls, the graph on the left and the call list on the
+   right (stacked when the panel is narrow). Colours come from the theme tokens set in the page head. */
+* { box-sizing: border-box; }
+body { margin: 0; padding: 6px 12px 12px; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--sans); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.note { color: var(--muted); font-size: 12px; }
+.note.err { color: var(--un); }
+code { font-family: var(--mono); }
+.row { display: inline-flex; gap: 2px; align-items: center; }
+.rgbar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px; margin-bottom: 6px; }
+.rgbar label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+input { font: 12px var(--mono); color: var(--vscode-input-foreground, var(--fg)); background: var(--vscode-input-background, var(--panel));
+  border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 2px; padding: 3px 6px; }
+#fltest { width: min(380px, 60vw); }
+#flfind { width: 170px; }
+input:focus-visible, button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+button { font: 12px var(--sans); color: var(--vscode-button-secondaryForeground, var(--fg)); background: var(--vscode-button-secondaryBackground, #313131);
+  border: 1px solid var(--vscode-button-border, transparent); border-radius: 2px; padding: 3px 10px; cursor: pointer; }
+button:hover { background: var(--vscode-button-secondaryHoverBackground, #3c3c3c); }
+button.primary { font-weight: 600; }  /* Play: grey like the other buttons; blue stays for focus */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; color: var(--muted); font-size: 11px; }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.legend > span:last-child { display: none; }  /* the how-to line; the bar already says it */
+.flsplit { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 10px; align-items: start; }
+@media (max-width: 760px) { .flsplit { grid-template-columns: minmax(0, 1fr); } }
+.flside { display: grid; gap: 8px; min-width: 0; }
+.flbox { max-height: calc(100vh - 90px); }
+/* the current call's values and the call list share the height beside the graph */
+.flside .rpstep { max-height: calc(45vh - 40px); overflow: auto; }
+.flsteps { max-height: calc(55vh - 60px); }
+.rpstep { font-size: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px; }
+.rpstep .call { font: 12px var(--mono); overflow-wrap: anywhere; }
+.rpstep .call b { color: var(--fn); font-weight: 600; }

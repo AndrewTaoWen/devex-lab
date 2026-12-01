@@ -1,19 +1,40 @@
-# repomap VS Code extension
+# repomap for VS Code
 
-**Status: planned.**
+**Status: in progress.** The Flow panel works; following the cursor, CodeLens and hover values come next
+([plan](https://claude.ai/artifact/CqFjAMVuVhKfzpyVVKyDdN)).
 
-Put the map in the editor so impact is visible while typing, not only after a command.
+A **Flow** panel next to the terminal follows one test's calls as boxes and arrows, with the values that went in and
+came back, in your editor's own theme. It is the same view as `repomap serve`'s Flow page (both load
+`devtools/cli/src/repomap/static/flow.js`).
 
-## Features, in build order
+## How it gets its data
 
-1. **Gutter counts.** "N tests run this line" from the memory; lines no test reaches are marked.
-2. **Hover.** Value summary for the function under the cursor (types seen, empty / zero / negative / None) and its gaps.
-3. **Impact panel.** The `serve` page's Map and Graph views for the current unsaved diff, updated on save.
-4. **Run affected tests.** A command and a status-bar button that run the selected tests through the Python test explorer.
-5. **Refresh on save** (optional), using `repomap.py refresh` in the background.
+Nothing stays running. Each question is one short run of the repomap CLI against the recording in `.repomap/`:
 
-## Plan
+- `repomap flow tests --json` for the test picker,
+- `repomap flow run TEST --json` for one test's calls and values,
+- `repomap flow functions --json` for the Function box.
 
-- TypeScript extension that shells out to the packaged CLI with `--json`; no reimplementation of the tracer.
-- Reuse `repomap_ui.html` as the webview for the impact panel.
-- Watch `.repomap/memory.json` and re-read on change, as `serve` does.
+When `.repomap/graph.db` changes (after `repomap record` and `repomap graph update`), the panel reloads.
+
+## Try it
+
+1. Record a project once: `repomap record`, then `repomap graph update` (see `devtools/cli/README.md`).
+2. Build and install the extension:
+   ```
+   cd devtools/vscode-extension
+   npm install
+   npm run package          # makes repomap-0.1.0.vsix
+   code --install-extension repomap-0.1.0.vsix
+   ```
+   Or open this folder in VS Code and press F5 to start a window with the extension loaded.
+3. Open the recorded project, then **Repomap: Show flow** from the command palette (or the Repomap tab in the panel).
+
+If repomap isn't on your `PATH`, set **repomap.command**, e.g. `python -m repomap` or
+`/path/to/.venv/bin/repomap`.
+
+## Develop
+
+`npm test` copies the shared Flow files into `media/`, compiles, and runs the unit tests (the CLI runner and the
+panel page). `media/flow.js`, `media/flow.css` and `media/d3.min.js` are copies: edit them in
+`devtools/cli/src/repomap/static/`.
