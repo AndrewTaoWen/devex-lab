@@ -109,15 +109,15 @@ def save(m):
     MEM.write_text(json.dumps(m, separators=(",", ":")))
 
 
-def trace(m, test_args, out):
+def trace(m, test_args, out, plugin=None, extra_env=None):
     opts = m.get("trace_opts", {})
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(Path(m["package"]).parent), str(PLUGIN),
                                                         os.environ.get("PYTHONPATH", "")]),
            "REPOMAP_ROOT": m["package"], "REPOMAP_OUT": str(out), "REPOMAP_EDGES": "1",
            "REPOMAP_STEPS": str(opts.get("steps", 500)), "REPOMAP_VALUES": "1" if opts.get("values", True) else "0",
-           "REPOMAP_REPR": str(opts.get("repr_len", 300))}
+           "REPOMAP_REPR": str(opts.get("repr_len", 300)), **(extra_env or {})}
     cmd = [m["python"], "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:randomly", "-o", "addopts=",
-           "-p", "repomap_trace", *test_args]
+           "-p", "repomap_trace", *(["-p", plugin] if plugin else []), *test_args]
     p = subprocess.run(cmd, env=env, capture_output=True, text=True)
     if not Path(out).exists():
         sys.exit(f"Tracing failed:\n{p.stdout[-2000:]}\n{p.stderr[-2000:]}")
@@ -878,6 +878,8 @@ def flow(a):
     result = {"tests": ui_replay, "functions": flow_functions}.get(a.action, lambda: ui_replay(a.test))()
     if result is None:
         sys.exit("No code graph yet. Run 'repomap record', then 'repomap graph update'.")
+    if a.action == "run" and MEM.exists():  # values this long may have been cut
+        result = dict(result, repr_len=json.loads(MEM.read_text()).get("trace_opts", {}).get("repr_len", 300))
     if a.json:
         print(json.dumps(result, separators=(",", ":")))
     elif a.action == "tests":
@@ -900,7 +902,14 @@ def call(a):
         dict(package=guess_package(), python=guess_python(), trace_opts={})
     if a.package:
         memory["package"] = a.package.rstrip("/")
-    run = runs.call(a.expression, memory, trace)
+    if a.test:
+        if not MEM.exists():
+            sys.exit("repomap call --from needs a recording. Run 'repomap record' first.")
+        run = runs.call_from_test(a.test, a.function, a.nth, a.set, memory, load_calls(), trace)
+    else:
+        if not a.expression:
+            sys.exit("repomap call needs MODULE:EXPRESSION, or --from TEST --function KEY")
+        run = runs.call(a.expression, memory, trace)
     result = run["result"]
     if a.json:
         print(json.dumps(dict(name=run["name"], steps=run["steps"], truncated=run["truncated"], result=result)))
@@ -1086,10 +1095,16 @@ def main():
     fl.add_argument("test", nargs="?", default=None, help="run: the test to show")
     fl.add_argument("--json", action="store_true")
     c = sub.add_parser("call", help="trace one function call with values you give, to follow in the Flow view")
-    c.add_argument("expression", help="MODULE:EXPRESSION, e.g. \"taskboard.forms:parse_due('next week', "
+    c.add_argument("expression", nargs="?", help="MODULE:EXPRESSION, e.g. \"taskboard.forms:parse_due('next week', "
                    "date(2026, 11, 25))\"")
     c.add_argument("--package", default=None, help="the package to trace (default: the recorded one, or a guess)")
     c.add_argument("--json", action="store_true")
+    c.add_argument("--from", dest="test", metavar="TEST", help="re-run this recorded test up to a call of --function, "
+                   "and use your values there instead of the test's")
+    c.add_argument("--function", metavar="KEY", help="with --from: the function, e.g. taskboard/forms.py:parse_due")
+    c.add_argument("--nth", type=int, default=1, help="with --from: which of its calls in that test (default 1)")
+    c.add_argument("--set", action="append", default=[], metavar="NAME=EXPR", help="with --from: a value to use "
+                   "instead of the test's; may be repeated. The others stay the test's own objects")
     t = sub.add_parser("trace", help="trace a Python command or script, to follow in the Flow view")
     t.add_argument("command", nargs=argparse.REMAINDER, help="after '--': python script.py ARGS, python -m MODULE "
                    "ARGS, or an installed Python command")
