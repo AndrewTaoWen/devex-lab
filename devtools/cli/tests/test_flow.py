@@ -102,3 +102,25 @@ def test_page_uses_editor_fonts_and_both_themes():
     assert "fonts.googleapis.com" not in page
     assert "Menlo" in page and "Segoe UI" in page
     assert page.count("--cur:") == 3  # light, dark by system setting, dark by choice
+
+
+def test_exported_page_has_the_flow_view_built_in(taskboard, tmp_path):
+    """An exported page carries the shared Flow script and styles inside it (nothing is fetched from /static), so
+    the Flow view still steps through a test when the file is opened on its own."""
+    page = tmp_path / "taskboard.html"
+    repomap(taskboard, "serve", "--export", str(page))
+    text = page.read_text()
+    assert "/static/" not in text and "RepomapFlow" in text and ".fln.cur rect" in text
+    report = page_check(page.as_uri(), "flow", ADD_TASK, "5")
+    assert report["current"] == ["taskboard/forms.py:read_task_form"]
+
+
+def test_flow_script_and_styles_are_served(task_server):
+    """The page loads the Flow view from /static/flow.js and /static/flow.css, the same files the VS Code panel
+    uses."""
+    from urllib.request import urlopen
+    with urlopen(task_server.rstrip("/") + "/static/flow.js") as response:
+        assert "window.RepomapFlow" in response.read().decode()
+        assert response.headers["Content-Type"].startswith("text/javascript")
+    with urlopen(task_server.rstrip("/") + "/static/flow.css") as response:
+        assert ".fln" in response.read().decode() and response.headers["Content-Type"].startswith("text/css")
