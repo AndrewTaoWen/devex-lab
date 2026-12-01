@@ -151,6 +151,7 @@ describe("callFromAnswers", () => {
     assert.strictEqual(callFromAnswers(only("def f(a):\n    pass\n"), { a: "1, 2" }), "f((1, 2))");
     assert.strictEqual(callFromAnswers(only("def f(a):\n    pass\n"), { a: "('a, b', [1, 2])" }), "f(('a, b', [1, 2]))");
     assert.strictEqual(callFromAnswers(named("add"), { self: "a or TaskStore()", title: "1" }), "(a or TaskStore()).add(1)");
+    assert.strictEqual(callFromAnswers(named("add"), { self: "0", title: "1" }), "(0).add(1)");
   });
 });
 
