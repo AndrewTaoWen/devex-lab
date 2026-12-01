@@ -116,3 +116,77 @@ describe("the test form", () => {
     assert.match(page.testHtml(form), /no longer makes this call/);
   });
 });
+
+describe("the function form", () => {
+  const LIST = [{ file: "src/b.py", name: "Board.drop", label: "Board.drop", note: "src/b.py" }];
+  const DROP = [{ name: "self", value: "Board()", hint: "the Board to call it on" }, { name: "column", value: "2", hint: "a recorded value" },
+    { name: "piece", value: "", default: '"X"', hint: "" }];
+  const FN = { callables: { data: LIST }, functionFields: { data: { fields: DROP, call: "Board().drop(2)", edited: false } },
+    callText: (extra: { values: Record<string, string> }) => ({ data: extra.values.column ? { call: `Board().drop(${extra.values.column})` } : { call: "Board().drop()", problem: "column needs a value" } }),
+    runFunction: { data: { name: "call::x", outcome: "returned 7" } } };
+  async function chosen(answers: Parameters<typeof load>[0] = FN) {
+    const h = load(answers);
+    await h.form.loadFunctions();
+    await h.form.pickFunction("src/b.py", "Board.drop");
+    return h;
+  }
+
+  it("shows each parameter with its default, the object a method is called on, and the call", async () => {
+    const { form, page } = await chosen();
+    const html = page.functionHtml(form);
+    assert.ok(html.includes('data-name="self" value="Board()"') && html.includes("default &quot;X&quot;") && html.includes('value="Board().drop(2)"'));
+  });
+  it("works for a function no test runs, and one that takes nothing", async () => {
+    const { form, page } = await chosen({ ...FN, functionFields: { data: { fields: [], call: "hint()", edited: false } }, callText: { data: { call: "hint()" } } });
+    await form.runFunction();
+    assert.ok(page.functionHtml(form).includes("returned 7"));
+  });
+  it("writes the call again as a field changes, and runs it", async () => {
+    const { form, asked } = await chosen();
+    form.setFunctionValue("column", "4");
+    await form.runFunction();
+    assert.deepStrictEqual(asked[asked.length - 1].extra, { file: "src/b.py", name: "Board.drop", values: { self: "Board()", column: "4", piece: "" }, call: "Board().drop(4)" });
+  });
+  it("says what is missing and runs nothing", async () => {
+    const { form, page, types } = await chosen();
+    await form.setFunctionValue("column", "");
+    await form.runFunction();
+    assert.ok(page.functionHtml(form).includes("column needs a value") && !types().includes("runFunction"));
+  });
+  it("runs a call you edited as it is, until a field changes again", async () => {
+    const { form, asked } = await chosen();
+    form.setCall("Board(x).drop(1)");
+    await form.runFunction();
+    assert.strictEqual(asked[asked.length - 1].extra.call, "Board(x).drop(1)");
+    await form.setFunctionValue("column", "5");
+    assert.strictEqual(form.fn.call, "Board().drop(5)");
+  });
+  it("isn't undone by an answer that comes after you edited the call", async () => {
+    const { form, asked } = await chosen({ callables: FN.callables, functionFields: FN.functionFields });
+    void form.setFunctionValue("column", "5");
+    form.setCall("mine()");
+    asked.filter(a => a.type === "callText").forEach(a => a.reply({ data: { call: "theirs()" } }));
+    await new Promise(setImmediate);
+    assert.strictEqual(form.fn.call, "mine()");
+  });
+  it("shows an error under the fields and keeps what was typed", async () => {
+    const { form, page } = await chosen({ ...FN, runFunction: { error: "no module src.b" } });
+    await form.setFunctionValue("column", "4");
+    await form.runFunction();
+    assert.ok(page.functionHtml(form).includes("no module src.b") && page.functionHtml(form).includes('value="4"'));
+  });
+  it("says why the functions can't be listed", async () => {
+    const { form, page } = load({ callables: { error: "No recording." } });
+    await form.loadFunctions();
+    assert.ok(page.functionHtml(form).includes("No recording."));
+  });
+  it("is kept beside the test form: switching tabs loses neither", async () => {
+    const { form } = await chosen({ ...FN, ...TEST });
+    await form.setTest("t::a");
+    await form.pickCall("m.py:f", 2);
+    form.setTestValue("n", "9");
+    await form.setFunctionValue("column", "4");
+    form.show("function"); form.show("test");
+    assert.deepStrictEqual([form.test.values.n, form.fn.values.column], ["9", "4"]);
+  });
+});
