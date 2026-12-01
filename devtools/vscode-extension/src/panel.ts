@@ -4,16 +4,18 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import { RecordedFunction, RecordedRun, runFlow } from "./cli";
-import { definitionLine, functionAt, relativePath, testLocation } from "./follow";
+import { codeLocation, findDefinition, functionAt, relativePath } from "./follow";
 
-// runs you started ('repomap call', 'repomap trace') rather than tests
-const isCall = (test: string) => test.startsWith("call::") || test.startsWith("run::");
 import { makeNonce, panelHtml } from "./webview";
 
 type Message =
   | { id: number; type: "tests" | "functions" }
   | { id: number; type: "run"; test: string }
+  | { id: number; type: "source"; key: string; test: string | null }
   | { type: "open"; key: string; test: string | null; side?: boolean };
+
+/** A function's code: its file from the recording's folder, its first line (from 1) and the text. */
+export interface Source { file: string; start: number; code: string }
 
 export class FlowPanel implements vscode.WebviewViewProvider {
   static readonly viewId = "repomap.flow";
@@ -102,26 +104,35 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     return this.functions;
   }
 
+  /** The file that defines a box's function or test, as the editor has it now (unsaved edits included), and its lines
+   *  there. */
+  private async locate(root: string, key: string, test: string | null) {
+    const where = codeLocation(key, test, await this.recordedFunctions(root));
+    if (!where) return undefined;
+    const document = await vscode.workspace.openTextDocument(path.join(root, where.file));
+    return { ...where, document, definition: findDefinition(document.getText(), where.qualname, where.near) };
+  }
+
+  /** A box's code for the preview: the function's or test's lines as they are now. */
+  private async source(root: string, key: string, test: string | null): Promise<Source> {
+    const found = await this.locate(root, key, test);
+    if (!found?.definition) throw new Error(`Couldn't find ${found ? `${found.qualname} in ${found.file}` : "its code"}.`);
+    const { start, end } = found.definition, document = found.document;
+    const code = document.getText(new vscode.Range(start, 0, end - 1, document.lineAt(end - 1).text.length));
+    return { file: found.file, start: start + 1, code };
+  }
+
   /** Open a box's code: a function at its first line, or the test at its 'def'; in the next editor group if side. */
   private async open(key: string, test: string | null, side = false): Promise<void> {
     const root = this.root();
     if (!root) return;
     try {
-      let file: string, line = 0;
-      if (key === "test") {
-        if (!test || isCall(test)) return;  // a run you started has no test to open
-        const where = testLocation(test);
-        file = path.join(root, where.file);
-        line = definitionLine((await vscode.workspace.openTextDocument(file)).getText(), where.name);
-      } else {
-        const found = (await this.recordedFunctions(root)).find(f => f.key === key);
-        if (!found) return;
-        file = path.join(root, found.path);
-        line = found.start - 1;
-      }
+      const found = await this.locate(root, key, test);
+      if (!found) return;  // module-level code, or a run you started: nothing to open
+      const line = found.definition ? found.definition.start : found.near;
       this.following = key;  // opening it moves the cursor there: don't jump the panel back to its first call
       const position = new vscode.Position(line, 0);
-      await vscode.window.showTextDocument(vscode.Uri.file(file), { selection: new vscode.Range(position, position), preserveFocus: false,
+      await vscode.window.showTextDocument(found.document.uri, { selection: new vscode.Range(position, position), preserveFocus: false,
         viewColumn: side ? vscode.ViewColumn.Beside : undefined });
     } catch (error) {
       vscode.window.showWarningMessage(`repomap: couldn't open ${key === "test" ? test : key}: ${(error as Error).message}`);
@@ -133,7 +144,8 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
     try {
       if (!root) throw new Error("No folder in this workspace has a .repomap recording. Run 'repomap record', then 'repomap graph update'.");
-      const data = message.type === "functions" ? await this.recordedFunctions(root)
+      const data = message.type === "source" ? await this.source(root, message.key, message.test)
+        : message.type === "functions" ? await this.recordedFunctions(root)
         : await runFlow(command, root, message.type, message.type === "run" ? message.test : undefined);
       this.view?.webview.postMessage({ id: message.id, data });
     } catch (error) {
