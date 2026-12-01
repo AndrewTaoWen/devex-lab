@@ -1,7 +1,7 @@
 # repomap for VS Code
 
-**Status: in progress.** The Flow panel, following the cursor, lenses and hover values work
-([plan](https://claude.ai/artifact/CqFjAMVuVhKfzpyVVKyDdN)).
+**Status: first version.** The Flow panel, following the cursor, lenses and hover values work. Not yet: the impact
+view for the current diff, "run affected tests", and a Marketplace release (install the `.vsix` for now).
 
 A **Flow** panel next to the terminal follows one test's calls as boxes and arrows, with the values that went in and
 came back, in your editor's own theme. It is the same view as `repomap serve`'s Flow page (both load
@@ -48,3 +48,17 @@ If repomap isn't on your `PATH`, set **repomap.command**, e.g. `python -m repoma
 `npm test` copies the shared Flow files into `media/`, compiles, and runs the unit tests (the CLI runner and the
 panel page). `media/flow.js`, `media/flow.css` and `media/d3.min.js` are copies: edit them in
 `devtools/cli/src/repomap/static/`.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `repomap.command` | `repomap` | How to run the CLI, e.g. `python -m repomap` or a virtualenv's `repomap`. |
+| `repomap.followCursor` | on | The panel jumps to the function under the cursor. |
+| `repomap.codeLens` | on | "N tests run this · show flow" over each recorded function. |
+
+## Privacy
+
+The panel and hovers show values your tests passed around, which can include secrets from fixtures. They stay on your
+machine: the extension only reads `.repomap/` and loads nothing from the network (the panel's content security policy
+blocks it).
