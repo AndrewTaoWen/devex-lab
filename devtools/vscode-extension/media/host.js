@@ -71,7 +71,7 @@
     rerender: render,
     active: () => document.visibilityState === "visible",
     functions: () => functions,
-    open: key => vscode.postMessage({type: "open", key, test: state.test}),
+    open: (key, side) => vscode.postMessage({type: "open", key, test: state.test, side: Boolean(side)}),
   });
 
   // the editor's cursor moved into a function: show its first call here, switching to the shortest test that calls

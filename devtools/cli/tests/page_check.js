@@ -8,6 +8,8 @@
 //                  boxes and arrows, the current box, the values on its arrow and the list of calls
 //   flowlist WORDS  open the Test box's list, narrow it to WORDS, leave with Escape, then open it and pick the first
 //                  match with Enter: what was listed and where, and the test shown after each
+//   flowmenu TEST  right-click a box and a line of TEST with a host that can open code: the options, where they ask
+//                  to go, and that Escape and the keyboard work
 //   flowfind TEST FUNCTION   follow TEST, find FUNCTION by name, then open its line in the list: where it landed,
 //                  the note, and the whole values shown in the panel and in the opened line
 const {chromium} = require("playwright");
@@ -19,6 +21,46 @@ const {chromium} = require("playwright");
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto(url);
+  if (view === "flowmenu") {
+    // the browser page can't open an editor: give its Flow view a host that notes what it is asked to open
+    await page.addInitScript(() => {
+      let real;
+      window.asked = [];
+      Object.defineProperty(window, "RepomapFlow", {get: () => real, set: v => {
+        const create = v.create;
+        v.create = (el, host) => create(el, Object.assign(Object.create(host), {open: (key, side) => window.asked.push([key, Boolean(side)])}));
+        real = v;
+      }});
+    });
+    await page.reload();
+    await page.waitForSelector("#fltest", {timeout: 20000});
+    await page.fill("#fltest", key);
+    await page.dispatchEvent("#fltest", "change");
+    await page.waitForFunction(k => document.querySelector(".fln title") && document.querySelector(".fln title").textContent === k, key);
+    const closed = () => page.$eval("#flcode", e => e.hidden);
+    const options = () => page.$$eval("#flcode button", els => els.map(e => e.textContent));
+    const box = ".fln:not(.test)";
+    const report = {errors, box: await page.$eval(box + " title", e => e.textContent)};
+    await page.click(box, {button: "right"});
+    report.options = await options();
+    await page.keyboard.press("Escape");
+    report.escaped = await closed();
+    await page.click(box, {button: "right"});
+    await page.click("#flcode button:nth-child(1)");
+    await page.click("#flsteps li", {button: "right"});
+    await page.click("#flcode button:nth-child(2)");
+    await page.focus(box);
+    await page.keyboard.press("Shift+F10");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.click(".fln.test", {button: "right"});
+    await page.click("#flcode button:nth-child(1)");
+    report.asked = await page.evaluate(() => window.asked);
+    report.closed = await closed();
+    console.log(JSON.stringify(report));
+    await browser.close();
+    return;
+  }
   if (view === "flowlist") {
     await page.waitForSelector(".fln title", {state: "attached", timeout: 20000});
     const rows = () => page.$$eval("#flmenu [data-k] span:first-child", els => els.map(e => e.textContent));
@@ -79,7 +121,8 @@ const {chromium} = require("playwright");
     await page.waitForFunction(k => document.querySelector("#fltest").value === k && document.querySelectorAll(".fln").length > 1 &&
       document.querySelector(".fln title") && document.querySelector(".fln title").textContent === k, key);
     for (let n = 0; n < +process.argv[5]; n++) await page.click("#flnext");
-    const report = {errors, opened,
+    await page.click(".fln.cur", {button: "right"});
+    const report = {errors, opened, codeMenu: await page.$$eval("#flcode button", els => els.length),
       boxes: await page.$$eval(".fln title", els => els.map(e => e.textContent)),
       arrows: await page.$$eval(".fle", els => els.length),
       main: await page.$$eval(".fln.main title", els => els.map(e => e.textContent)),

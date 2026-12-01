@@ -13,7 +13,7 @@ import { makeNonce, panelHtml } from "./webview";
 type Message =
   | { id: number; type: "tests" | "functions" }
   | { id: number; type: "run"; test: string }
-  | { type: "open"; key: string; test: string | null };
+  | { type: "open"; key: string; test: string | null; side?: boolean };
 
 export class FlowPanel implements vscode.WebviewViewProvider {
   static readonly viewId = "repomap.flow";
@@ -33,7 +33,7 @@ export class FlowPanel implements vscode.WebviewViewProvider {
       cspSource: view.webview.cspSource, nonce: makeNonce(),
       d3: uri("d3.min.js"), flowJs: uri("flow.js"), flowCss: uri("flow.css"), panelCss: uri("panel.css"), hostJs: uri("host.js"),
     });
-    view.webview.onDidReceiveMessage((message: Message) => message.type === "open" ? this.open(message.key, message.test) : this.answer(message));
+    view.webview.onDidReceiveMessage((message: Message) => message.type === "open" ? this.open(message.key, message.test, message.side) : this.answer(message));
   }
 
   /** Re-read the recording, e.g. after 'repomap record' or 'repomap graph update' changed .repomap/graph.db. */
@@ -102,8 +102,8 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     return this.functions;
   }
 
-  /** Open a box's code: a function at its first line, or the test at its 'def'. */
-  private async open(key: string, test: string | null): Promise<void> {
+  /** Open a box's code: a function at its first line, or the test at its 'def'; in the next editor group if side. */
+  private async open(key: string, test: string | null, side = false): Promise<void> {
     const root = this.root();
     if (!root) return;
     try {
@@ -121,7 +121,8 @@ export class FlowPanel implements vscode.WebviewViewProvider {
       }
       this.following = key;  // opening it moves the cursor there: don't jump the panel back to its first call
       const position = new vscode.Position(line, 0);
-      await vscode.window.showTextDocument(vscode.Uri.file(file), { selection: new vscode.Range(position, position), preserveFocus: false });
+      await vscode.window.showTextDocument(vscode.Uri.file(file), { selection: new vscode.Range(position, position), preserveFocus: false,
+        viewColumn: side ? vscode.ViewColumn.Beside : undefined });
     } catch (error) {
       vscode.window.showWarningMessage(`repomap: couldn't open ${key === "test" ? test : key}: ${(error as Error).message}`);
     }
