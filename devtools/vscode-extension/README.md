@@ -16,10 +16,18 @@ came back, in your editor's own theme. It is the same view as `repomap serve`'s 
   preview it in the panel. The preview shows the file as it is now, unsaved edits included.
 - **Lenses.** Above each function a recorded test calls: "3 tests run this" (pick one to follow) and "show flow"
   (its first call in the shortest of them). Turn them off with **repomap.codeLens**.
-- **Run with values.** "run with values…" over every function (tested or not) asks for a call, starting from its
-  parameter names (`parse_due(text, today)`, `TaskStore().add(title, due=None)`). repomap traces it with
-  `repomap call` and the panel opens on it as "your call", with every value along the way. The last call you ran on a
-  function is offered next time. Runs never count as tests.
+- **Run with values.** "run with values…" over every function (tested or not) asks how to give the values. **Repomap: Run a
+  function with values…** in the command palette does the same for the function the cursor is in.
+  - *Start from a test*: pick a test and one of its calls, then keep or change each value. The test runs again up to
+    that call, so what you keep (a store, an open client, `self`) is the test's own object. Functions that use `super()`
+    or an enclosing function's variables, generators and async functions can't be called this way; repomap says so and
+    offers the next option.
+  - *Fill in its parameters*: one at a time, with the default and a recorded value where it can be typed. A method also
+    asks what to call it on. What you answered is offered next time.
+  - *Type the whole call*, starting from its parameter names (`TaskStore().add(title, due=None)`) or the last one you ran.
+
+  The arrow in the box's title goes back, Escape runs nothing. repomap traces the call with `repomap call` and the panel
+  opens on it as "your call", with every value along the way. Runs never count as tests.
 - **Hover values.** Hover a function's `def` line to see the values its first recorded call took and what came
   back (or what it raised), with a link that shows that call in the panel.
 
@@ -38,7 +46,7 @@ Nothing stays running. Each question is one short run of the repomap CLI against
 - `repomap flow tests --json` for the test picker,
 - `repomap flow run TEST --json` for one test's calls and values,
 - `repomap flow functions --json` for the Function box,
-- `repomap call FILE:EXPRESSION --json` for "run with values…".
+- `repomap call FILE:EXPRESSION --json` for "run with values…", or `repomap call --from TEST` when it starts from a test.
 
 When `.repomap/graph.db` or `.repomap/runs.json` changes (after `repomap record`, `repomap graph update` or a
 `repomap call` in a terminal), the panel reloads.
