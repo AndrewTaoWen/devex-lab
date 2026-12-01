@@ -10,6 +10,7 @@ export interface RecordedRun {
   test: string;
   steps: number;
   truncated: boolean;
+  repr_len?: number;
   call_seq: number | null;
   teardown_seq: number | null;
   rows: Array<{
@@ -67,6 +68,14 @@ export function runFlow<T>(command: string, cwd: string, action: "tests" | "run"
  *  saves it as a run the Flow panel can show. */
 export function runCall(command: string, cwd: string, spec: string, exec: Exec = execFile as unknown as Exec): Promise<CallResult> {
   return runRepomap<CallResult>(command, cwd, ["call", spec, "--json"], exec);
+}
+
+/** Runs 'repomap call --from TEST ... --json': re-runs a recorded test up to the nth call of a function, with the values
+ *  in 'set' ('name=expression') instead of the test's, and saves what that call does as a run. */
+export function runCallFrom(command: string, cwd: string, from: { test: string; key: string; nth: number; set: string[] },
+                            exec: Exec = execFile as unknown as Exec): Promise<CallResult> {
+  return runRepomap<CallResult>(command, cwd, ["call", `--from=${from.test}`, `--function=${from.key}`, `--nth=${from.nth}`,
+    ...from.set.map(value => `--set=${value}`), "--json"], exec);
 }
 
 function runRepomap<T>(command: string, cwd: string, rest: string[], exec: Exec): Promise<T> {

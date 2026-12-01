@@ -1,16 +1,22 @@
 // "Run with values…": the functions in a Python file that can be called on their own, and the call to offer for
-// each, which you edit before 'repomap call' traces it. Kept free of the vscode API so it can be tested on its own.
+// each, which you edit before 'repomap call' traces it; or the parameters to ask for one by one, the recorded values to
+// suggest, and the call the answers make. Kept free of the vscode API so it can be tested on its own.
 
 /** A function you can call: a top-level 'def', or a method of a top-level class. Nested functions are left out. */
 export interface Callable {
   name: string;
   className?: string;
   line: number;  // 0-based line of the 'def'
+  args: Param[];  // the same parameters, for asking one by one
+  receiver: "" | "self" | "cls";  // what a method is called on; "" for functions and static methods
   params: string[];  // what the caller passes: 'name', or 'name=default'; no self/cls, *args or **kwargs
 }
 
 const DEF = /^(\s*)(?:async\s+)?def\s+(\w+)\s*\(/;
 const CLASS = /^(\s*)class\s+(\w+)/;
+
+/** A parameter as the caller sees it. Keyword ones can only be passed by name, positional ones only by place. */
+export interface Param { name: string; default?: string; kind: "any" | "keyword" | "positional" }
 
 /** The callable functions in a file's text, in order. */
 export function callablesIn(text: string): Callable[] {
@@ -34,13 +40,15 @@ export function callablesIn(text: string): Callable[] {
     defIndent = indent;
     const inClass = className !== undefined && indent > classIndent;
     if (indent > 0 && !inClass) return;
-    found.push({ name: isDef[2], className: inClass ? className : undefined, line: index, params: paramsAfter(lines, index) });
+    const { args, receiver } = paramsAfter(lines, index);
+    const params = args.map(p => p.default !== undefined ? `${p.name}=${p.default}` : p.kind === "keyword" ? `${p.name}=${p.name}` : p.name);
+    found.push({ name: isDef[2], className: inClass ? className : undefined, line: index, args, receiver: inClass ? receiver : "", params });
   });
   return found;
 }
 
 /** The parameter names of the 'def' on lines[start], reading on until its ')' if the signature spans lines. */
-function paramsAfter(lines: string[], start: number): string[] {
+function paramsAfter(lines: string[], start: number): Pick<Callable, "args" | "receiver"> {
   let text = lines[start].slice(lines[start].indexOf("(") + 1);
   for (let k = start + 1; k < lines.length && closes(text) < 0; k++) text += " " + lines[k];
   const end = closes(text);
@@ -54,17 +62,18 @@ function paramsAfter(lines: string[], start: number): string[] {
   }
   // 'due=None' keeps its default, so the offered call runs as soon as the required values are filled in; after a '*'
   // a parameter can only be passed by name
-  const out: string[] = [];
-  let byName = false;
+  const args: Param[] = [];
+  let byName = false, receiver: Callable["receiver"] = "";
   for (const p of params) {
-    if (!p || p === "/") continue;
+    if (!p) continue;
+    if (p === "/") { args.forEach(a => { a.kind = "positional"; }); continue; }
     if (p.startsWith("*")) { byName = true; continue; }
     const name = p.split(/[:=]/)[0].trim(), defaultAt = topLevelEquals(p);
-    if (name === "self" || name === "cls") continue;
-    if (defaultAt >= 0) out.push(`${name}=${p.slice(defaultAt + 1).trim()}`);
-    else out.push(byName ? `${name}=${name}` : name);
+    if (name === "self" || name === "cls") { receiver = name; continue; }
+    const kind = byName ? "keyword" : "any";
+    args.push(defaultAt >= 0 ? { name, default: p.slice(defaultAt + 1).trim(), kind } : { name, kind });
   }
-  return out;
+  return { args, receiver };
 }
 
 // the '=' that starts a parameter's default (not one inside its annotation's brackets), or -1
@@ -104,4 +113,91 @@ export function callOutcome(result: { returned?: { repr: string | null; type: st
   if (result.raised) return `raised ${result.raised}`;
   const value = result.returned;
   return `returned ${value ? (value.repr ?? `<${value.type}>`) : "None"}`;
+}
+
+type Value = { type: string; repr: string | null } | null | undefined;
+
+/** A recorded value as code you could type, or undefined when its text can't be turned back into it: an object's repr, or
+ *  a value cut short when it was recorded (its repr is as long as they get, or has '...' where items were left out). */
+export function valueAsCode(value: Value, reprLen = 300): string | undefined {
+  const text = value?.repr;
+  if (!text || text.length >= reprLen || text.includes("\n")) return undefined;
+  let out = "", at = 0;
+  const strings = /[bB]?(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")/g;
+  for (const match of [...text.matchAll(strings), null]) {
+    // dates are in scope as date, datetime and timedelta
+    const code = text.slice(at, match ? match.index : undefined).replace(/\bdatetime\.(date|datetime|timedelta)\(/g, "$1(");
+    if (code.includes("...") || code.includes("…") || !/^[\s\d\w.,:+\-()[\]{}=]*$/.test(code)) return undefined;
+    for (const word of code.matchAll(/(?<![\w.])[A-Za-z_]\w*/g)) {
+      const next = code.slice(word.index! + word[0].length);
+      const dateCall = ["date", "datetime", "timedelta"].includes(word[0]) && next.startsWith("(");
+      const dateArgument = ["days", "seconds", "microseconds", "fold"].includes(word[0]) && next.startsWith("=");
+      const empty = ["set", "frozenset"].includes(word[0]) && next.startsWith("(");
+      if (!dateCall && !dateArgument && !empty && !["True", "False", "None", "inf", "nan"].includes(word[0])) return undefined;
+      if (["inf", "nan"].includes(word[0])) return undefined;  // not names in Python
+    }
+    out += code + (match ? match[0] : "");
+    at = match ? match.index! + match[0].length : text.length;
+  }
+  return out;
+}
+
+/** One thing to ask for: a parameter, or the object a method is called on (name 'self'). */
+export interface Question { name: string; value: string; default?: string; hint: string }
+
+/** What to ask for, to call a function with values of your own. Recorded values that can be typed are filled in. */
+export function questionsFor(f: Callable, recorded: Record<string, Value> = {}, reprLen = 300): Question[] {
+  const questions: Question[] = [];
+  if (f.className && f.receiver === "self" && f.name !== "__init__") {
+    questions.push({ name: "self", value: `${f.className}()`, hint: `the ${f.className} to call it on` });
+  }
+  for (const p of f.args) {
+    const value = valueAsCode(recorded[p.name], reprLen), seen = recorded[p.name];
+    const hint = value === undefined && seen ? `recorded as ${seen.repr ?? seen.type}, which can't be typed` : value !== undefined ? "a recorded value" : "";
+    questions.push({ name: p.name, value: value ?? "", ...(p.default !== undefined ? { default: p.default } : {}), hint });
+  }
+  return questions;
+}
+
+/** Why an answer won't do, or undefined. A parameter with a default may be left empty. */
+export const answerProblem = (q: Question, answer: string): string | undefined =>
+  answer.trim() || q.default !== undefined ? undefined : `${q.name} needs a value`;
+
+/** The call the answers make. Empty answers take the default; what follows one is passed by name, where Python allows. */
+export function callFromAnswers(f: Callable, answers: Record<string, string>): string {
+  const parts: string[] = [];
+  let skipped = false;
+  const given = (p: Param) => (answers[p.name] ?? "").trim();
+  const lastPositional = f.args.reduce((last, p, k) => p.kind === "positional" && given(p) ? k : last, -1);
+  f.args.forEach((p, k) => {
+    const answer = given(p) || (k <= lastPositional ? p.default ?? "" : "");
+    if (!answer) { skipped = true; return; }
+    // a lambda or a tuple without brackets is one value
+    const text = needsBrackets(answer) ? `(${answer})` : answer;
+    parts.push(p.kind === "keyword" || (skipped && p.kind === "any") ? `${p.name}=${text}` : text);
+  });
+  const args = parts.join(", ");
+  if (!f.className) return `${f.name}(${args})`;
+  if (f.name === "__init__") return `${f.className}(${args})`;
+  const on = f.receiver === "self" ? (answers.self ?? "").trim() || `${f.className}()` : f.className;
+  return `${/^[A-Za-z_][\w.]*(\([^()]*\))?$/.test(on) ? on : `(${on})`}.${f.name}(${args})`;
+}
+
+// a comma outside brackets and strings would make one answer two arguments
+function needsBrackets(text: string): boolean {
+  let depth = 0, quote = "";
+  for (let k = 0; k < text.length; k++) {
+    if (quote) { if (text[k] === "\\") k++; else if (text[k] === quote) quote = ""; continue; }
+    if (text[k] === "'" || text[k] === '"') quote = text[k];
+    else if ("([{".includes(text[k])) depth++;
+    else if (")]}".includes(text[k])) depth--;
+    else if (text[k] === "," && depth === 0) return true;
+  }
+  return false;
+}
+
+/** The answers that differ from what was offered, as 'repomap call --set' takes them: the rest stay the test's own. */
+export function changedAnswers(questions: Question[], answers: Record<string, string>): string[] {
+  return questions.filter(q => answers[q.name]?.trim() && answers[q.name].trim() !== q.value.trim())
+    .map(q => `${q.name}=${answers[q.name].trim()}`);
 }
