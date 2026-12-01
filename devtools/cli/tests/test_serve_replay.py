@@ -21,11 +21,11 @@ def test_replay_lists_tests_and_returns_calls_in_order(server):
     """/api/replay lists every test with a recorded call order. For test_receipt it returns the calls in order:
     the test calls receipt, receipt calls total, and each call carries its arguments and return value."""
     tests = json.loads(get(server + "/api/replay"))
-    assert [RECEIPT, 18, False] in tests
+    assert [RECEIPT, 17, False] in tests
     run = json.loads(get(server + "/api/replay?test=" + RECEIPT))
-    assert (run["steps"], run["truncated"]) == (18, False)
+    assert (run["steps"], run["truncated"]) == (17, False)
     rows = run["rows"]
-    assert [row["seq"] for row in rows] == list(range(18))
+    assert [row["seq"] for row in rows] == list(range(17))
     receipt = next(row for row in rows if row["function"] == "shopkit/checkout.py:receipt")
     total = next(row for row in rows if row["function"] == "shopkit/checkout.py:total")
     assert receipt["parent_seq"] is None and total["parent_seq"] == receipt["seq"] and total["depth"] == 2
@@ -50,7 +50,7 @@ def test_export_carries_replays_unless_too_big(shop, monkeypatch):
     """An exported page carries every test's replay, but not when the total would make the page too big."""
     repomap(shop, "graph", "update")
     everything = in_repo(shop, cli.ui_replay_all)
-    assert RECEIPT in everything and everything[RECEIPT]["steps"] == 18
+    assert RECEIPT in everything and everything[RECEIPT]["steps"] == 17
     monkeypatch.setattr(cli, "REPLAY_EMBED_ROWS", 10)
     assert in_repo(shop, cli.ui_replay_all) is None
 
@@ -59,7 +59,7 @@ def test_page_steps_through_a_test(server):
     """In the browser, the replay starts at the first call; after 5 steps of test_receipt, the counter, the lit
     cell and the call text all point at the same call, and the tree has one bar per call."""
     report = page_check(server, "replay", RECEIPT, "5")
-    assert report["bars"] == 18 and report["counter"].startswith("call 6 of 18")
+    assert report["bars"] == 17 and report["counter"].startswith("call 6 of 17")
     assert len(report["current"]) == 1
     assert "returned" in report["step"] or "raised" in report["step"]
     assert report["current"][0].split(":")[1].split(".")[-1] in report["step"]

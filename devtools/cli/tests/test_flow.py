@@ -24,7 +24,7 @@ def task_server(taskboard):
 def test_page_opens_on_flow_and_follows_receipt(server):
     """A fresh page opens on the Flow view, full width. test_receipt first builds a catalog and a cart, then calls
     receipt, which calls total: the 8th call. There the current box is total and its arrow shows what went in and
-    what came back. The genexpr inside Cart.subtotal folds into it, so 17 of the 18 recorded calls are listed."""
+    what came back. The genexpr inside Cart.subtotal gets no call of its own, so all 17 recorded calls are listed."""
     report = page_check(server, "flow", RECEIPT, "7")
     assert report["opened"] == "flow" and report["sideHidden"]
     assert report["boxes"][0] == RECEIPT and "shopkit/checkout.py:receipt" in report["boxes"]

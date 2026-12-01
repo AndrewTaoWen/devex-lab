@@ -21,7 +21,8 @@ Output JSON:
               "rows": [[seq, depth, parent_seq, function, args, ret, raised], ...]}}
              call_seq is the first row of the test body and teardown_seq the first row of teardown, so rows
              before call_seq ran in setup (fixtures, setup_method); either is null if that phase never began.
-             Every package function call in the test, in order (setup, call and teardown together). seq counts
+             Every package function call in the test, in order (setup, call and teardown together), except generator
+             expressions: what they call is a row under the function that runs them. seq counts
              from 0, depth 1 means called from test code (or from code outside the package), parent_seq is the
              caller's row. args maps name -> {"type", "repr"}, ret is {"type", "repr"}, raised is the exception
              type that left the function, or null. self/cls keep only their type. At most REPOMAP_STEPS rows per
@@ -177,7 +178,9 @@ class Recorder:
         frame = sys._getframe(1)
         names = code.co_varnames[:code.co_argcount + code.co_kwonlyargcount
                                   + bool(code.co_flags & 4) + bool(code.co_flags & 8)]
-        if self.rows is not None:
+        # a generator expression is a new generator each time it is reached, so one in a loop would fill the recording;
+        # it gets no row, and the calls it makes hang off the function that is running it
+        if self.rows is not None and code.co_name != "<genexpr>":
             self.push(code, frame, names)
         if self.calls[code] > SAMPLES:
             return
