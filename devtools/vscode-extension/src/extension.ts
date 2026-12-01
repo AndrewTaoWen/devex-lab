@@ -3,7 +3,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { CALL_WITH_VALUES, PICK_TEST, RUN_WITH_VALUES, RecordedLenses, SHOW_FUNCTION, pickTest, runWithValues, runWithValuesHere } from "./editor";
+import { CALL_WITH_VALUES, PICK_TEST, RUN_WITH_VALUES, RecordedLenses, SHOW_FUNCTION, pickTest, runRecorded, runWithValues, runWithValuesHere } from "./editor";
 import type { Callable } from "./calls";
 import { FlowPanel } from "./panel";
 import { Refresher, isProjectFile, runRefresh } from "./refresh";
@@ -23,6 +23,7 @@ export function findRecording(): string | undefined {
 
 export function activate(context: vscode.ExtensionContext): void {
   const panel = new FlowPanel(context.extensionUri, findRecording);
+  panel.runWith = call => void runRecorded(panel, context.workspaceState, findRecording(), call);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(FlowPanel.viewId, panel, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.commands.registerCommand("repomap.showFlow", () => panel.show()),

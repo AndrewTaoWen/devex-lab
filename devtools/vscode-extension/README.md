@@ -17,7 +17,8 @@ came back, in your editor's own theme. It is the same view as `repomap serve`'s 
 - **Lenses.** Above each function a recorded test calls: "3 tests run this" (pick one to follow) and "show flow"
   (its first call in the shortest of them). Turn them off with **repomap.codeLens**.
 - **Run with values.** "run with values…" over every function (tested or not) asks how to give the values. **Repomap: Run a
-  function with values…** in the command palette does the same for the function the cursor is in.
+  function with values…** in the command palette does the same for the function the cursor is in, and
+  right-clicking a box or a line in the panel starts from that very call.
   - *Start from a test*: pick a test and one of its calls, then keep or change each value. The test runs again up to
     that call, so what you keep (a store, an open client, `self`) is the test's own object. Functions that use `super()`
     or an enclosing function's variables, generators and async functions can't be called this way; repomap says so and

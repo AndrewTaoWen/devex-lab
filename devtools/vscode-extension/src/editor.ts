@@ -1,11 +1,12 @@
 // In the editor itself: a lens over each recorded function ("3 tests run this · show flow"), "run with values…" over
 // every function you can call on its own, and, on a recorded function's 'def' line, a hover with the values its
 // first recorded call took and gave back.
+import * as path from "path";
 import * as vscode from "vscode";
 import { Callable, answerProblem, callOutcome, callSpec, callTemplate, callablesIn } from "./calls";
 import { CallResult, runCall, runCallFrom } from "./cli";
 import { findDefinition, functionAt, relativePath } from "./follow";
-import { FlowPanel } from "./panel";
+import { FlowPanel, RecordedCall } from "./panel";
 import { Ask, BACK, askForCall, askForChanges, callsOf, nameOf, promptFor, recordedAs, recordedValues } from "./prompts";
 import { hoverMarkdown, testsLensTitle } from "./values";
 
@@ -141,9 +142,22 @@ export async function runWithValuesHere(panel: FlowPanel, memory: vscode.Memento
   if (f) await runWithValues(panel, memory, root, file, f);
 }
 
+/** The panel's "Run with values…": that call with other values; from a run you started, the function's own ways. */
+export async function runRecorded(panel: FlowPanel, memory: vscode.Memento, root: string | undefined, call: RecordedCall): Promise<void> {
+  if (!root) return;
+  const { key, nth, test } = call, qualname = key.slice(key.indexOf(":") + 1);
+  const found = (await panel.recordedFunctions(root).catch(() => [])).find(f => f.key === key);
+  const text = found && await Promise.resolve(vscode.workspace.openTextDocument(path.join(root, found.path))).then(d => d.getText(), () => undefined);
+  const f = text === undefined ? undefined : callablesIn(text).find(f => nameOf(f) === qualname);
+  if (test) await fromTest(panel, root, key, [test], found && f && (() => fillIn(panel, memory, root, found.path, f)), nth);
+  else if (found && f) await runWithValues(panel, memory, root, found.path, f);
+  else vscode.window.showWarningMessage(`repomap: couldn't find ${qualname} as a function you can call.`);
+}
+
 /** Pick a test that calls the function, and which of its calls; then keep or change each value. The test runs again up
  *  to that call, so what you keep is its own objects. When that can't be done, 'fill' is offered. */
-async function fromTest(panel: FlowPanel, root: string, key: string, tests: string[], fill: () => Promise<unknown>): Promise<typeof BACK | void> {
+async function fromTest(panel: FlowPanel, root: string, key: string, tests: string[], fill?: () => Promise<unknown>,
+                        nth?: number): Promise<typeof BACK | void> {
   const title = `Run ${key.slice(key.indexOf(":") + 1)} with values from a test`;
   const test = tests.length === 1 ? tests[0] : (await vscode.window.showQuickPick(
     tests.map(test => ({ label: test.split("::").slice(1).join("::"), description: test.split("::")[0], test })),
@@ -155,7 +169,7 @@ async function fromTest(panel: FlowPanel, root: string, key: string, tests: stri
     vscode.window.showWarningMessage(`repomap: couldn't read its calls in ${test}.`);
     return;
   }
-  const call = calls.length === 1 ? calls[0] : await vscode.window.showQuickPick(calls, { title, placeHolder: "Which of its calls?" });
+  const call = nth ? calls[nth - 1] : calls.length === 1 ? calls[0] : await vscode.window.showQuickPick(calls, { title, placeHolder: "Which of its calls?" });
   if (!call) return;
   const set = await askForChanges(call.row, run?.repr_len, askIn(title));
   if (!set || set === BACK) return set;

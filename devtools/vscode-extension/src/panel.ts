@@ -13,7 +13,11 @@ type Message =
   | { id: number; type: "tests" | "functions" }
   | { id: number; type: "run"; test: string }
   | { id: number; type: "source"; key: string; test: string | null }
-  | { type: "open"; key: string; test: string | null; side?: boolean };
+  | { type: "open"; key: string; test: string | null; side?: boolean }
+  | ({ type: "runWith" } & RecordedCall);
+
+/** A call in the test shown: the nth of its function's there. No test when the run shown is one you started. */
+export interface RecordedCall { key: string; nth: number; test: string | null }
 
 /** A function's code: its file from the recording's folder, its first line (from 1) and the text. */
 export interface Source { file: string; start: number; code: string }
@@ -23,6 +27,8 @@ export class FlowPanel implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private functions?: Promise<RecordedFunction[]>;
   private runs = new Map<string, Promise<RecordedRun>>();
+  /** What "Run with values…" in the panel's menu does. */
+  runWith?: (call: RecordedCall) => void;
   private following?: string;
   private refresh: RefreshStatus = { state: "off", message: "" };
 
@@ -41,7 +47,9 @@ export class FlowPanel implements vscode.WebviewViewProvider {
       cspSource: view.webview.cspSource, nonce: makeNonce(),
       d3: uri("d3.min.js"), flowJs: uri("flow.js"), flowCss: uri("flow.css"), panelCss: uri("panel.css"), hostJs: uri("host.js"),
     });
-    view.webview.onDidReceiveMessage((message: Message) => message.type === "open" ? this.open(message.key, message.test, message.side) : this.answer(message));
+    view.webview.onDidReceiveMessage((message: Message) => 
+      message.type === "open" ? this.open(message.key, message.test, message.side)
+        : message.type === "runWith" ? this.runWith?.(message) : this.answer(message));
   }
 
   /** Re-read the recording, e.g. after 'repomap record' or 'repomap graph update' changed .repomap/graph.db. */
@@ -161,7 +169,7 @@ export class FlowPanel implements vscode.WebviewViewProvider {
     }
   }
 
-  private async answer(message: Exclude<Message, { type: "open" }>): Promise<void> {
+  private async answer(message: Exclude<Message, { type: "open" | "runWith" }>): Promise<void> {
     if (!message.id) return;  // not a question (the refresh line's messages)
     const root = this.root();
     const command = vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
