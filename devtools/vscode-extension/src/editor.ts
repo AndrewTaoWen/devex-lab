@@ -3,10 +3,10 @@
 // first recorded call took and gave back.
 import * as vscode from "vscode";
 import { Callable, answerProblem, callOutcome, callSpec, callTemplate, callablesIn } from "./calls";
-import { CallResult, runCall } from "./cli";
+import { CallResult, runCall, runCallFrom } from "./cli";
 import { findDefinition, functionAt, relativePath } from "./follow";
 import { FlowPanel } from "./panel";
-import { Ask, BACK, askForCall, nameOf, promptFor, recordedValues } from "./prompts";
+import { Ask, BACK, askForCall, askForChanges, callsOf, nameOf, promptFor, recordedAs, recordedValues } from "./prompts";
 import { hoverMarkdown, testsLensTitle } from "./values";
 
 export const SHOW_FUNCTION = "repomap.showFunction";
@@ -72,6 +72,7 @@ export async function pickTest(panel: FlowPanel, key: string, tests: string[]): 
   if (picked) await panel.showFunction(key, picked.test);
 }
 
+const FILL_IN = "Fill in its parameters";
 const repomap = () => vscode.workspace.getConfiguration("repomap").get<string>("command", "repomap");
 
 /** One question, in an input box. Escape gives up; leaving the window doesn't, so you can look something up. */
@@ -90,13 +91,15 @@ const askIn = (title: string): Ask => (question, step, total) => new Promise(res
 });
 
 /** Let 'repomap call' trace a call, and show it in the Flow panel. */
-async function trace(panel: FlowPanel, label: string, run: () => Promise<CallResult>): Promise<void> {
+async function trace(panel: FlowPanel, label: string, run: () => Promise<CallResult>, instead?: () => Promise<unknown>): Promise<void> {
   try {
     const call = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "repomap: tracing your call" }, run);
     await panel.showRun(call.name);
     vscode.window.setStatusBarMessage(`repomap: ${label} ${callOutcome(call.result)} (${call.steps} calls)`, 10000);
   } catch (error) {
-    vscode.window.showWarningMessage(`repomap: ${(error as Error).message}`);
+    const message = `repomap: ${(error as Error).message.replace(/^repomap call: /, "")}`;
+    if (!instead) { vscode.window.showWarningMessage(message); return; }
+    if (await vscode.window.showWarningMessage(message, FILL_IN)) await instead();
   }
 }
 
@@ -104,12 +107,17 @@ async function trace(panel: FlowPanel, label: string, run: () => Promise<CallRes
 export async function runWithValues(panel: FlowPanel, memory: vscode.Memento, root: string | undefined, file: string,
                                     f: Callable): Promise<void> {
   if (!root) return;
+  const found = recordedAs(await panel.recordedFunctions(root).catch(() => []), file, f);
+  const tests = found?.tests ?? [];
   for (;;) {
     const modes = [
-      { label: "Fill in its parameters", description: "one at a time", run: () => fillIn(panel, memory, root, file, f) },
+      ...(found && tests.length ? [{ label: "Start from a test", description: "keep its values, change the ones you like",
+        run: () => fromTest(panel, root, found.key, tests, () => fillIn(panel, memory, root, file, f)) }] : []),
+      { label: FILL_IN, description: "one at a time", run: () => fillIn(panel, memory, root, file, f) },
       { label: "Type the whole call", description: callTemplate(f), run: () => typeCall(panel, memory, root, file, f) },
     ];
-    const mode = await vscode.window.showQuickPick(modes, { title: `Run ${nameOf(f)} with values`, placeHolder: "How do you want to give the values?" });
+    const mode = await vscode.window.showQuickPick(modes, { title: `Run ${nameOf(f)} with values`, 
+      placeHolder: tests.length ? "How do you want to give the values?" : "No recorded test calls it, so give the values yourself" });
     if (!mode || await mode.run() !== BACK) return;
   }
 }
@@ -131,6 +139,28 @@ export async function runWithValuesHere(panel: FlowPanel, memory: vscode.Memento
   const f = here ?? (await vscode.window.showQuickPick(functions.map(f => ({ label: nameOf(f), description: callTemplate(f), f })),
     { placeHolder: "Run which function?" }))?.f;
   if (f) await runWithValues(panel, memory, root, file, f);
+}
+
+/** Pick a test that calls the function, and which of its calls; then keep or change each value. The test runs again up
+ *  to that call, so what you keep is its own objects. When that can't be done, 'fill' is offered. */
+async function fromTest(panel: FlowPanel, root: string, key: string, tests: string[], fill: () => Promise<unknown>): Promise<typeof BACK | void> {
+  const title = `Run ${key.slice(key.indexOf(":") + 1)} with values from a test`;
+  const test = tests.length === 1 ? tests[0] : (await vscode.window.showQuickPick(
+    tests.map(test => ({ label: test.split("::").slice(1).join("::"), description: test.split("::")[0], test })),
+    { title, placeHolder: "Start from which test? (fewest calls first)" }))?.test;
+  if (!test) return;
+  const run = await panel.recordedRun(test)?.catch(() => undefined);
+  const calls = run ? callsOf(run, key) : [];
+  if (!calls.length) {
+    vscode.window.showWarningMessage(`repomap: couldn't read its calls in ${test}.`);
+    return;
+  }
+  const call = calls.length === 1 ? calls[0] : await vscode.window.showQuickPick(calls, { title, placeHolder: "Which of its calls?" });
+  if (!call) return;
+  const set = await askForChanges(call.row, run?.repr_len, askIn(title));
+  if (!set || set === BACK) return set;
+  const label = `${key.slice(key.indexOf(":") + 1)}(${set.join(", ")})`;
+  await trace(panel, label, () => runCallFrom(repomap(), root, { test, key, nth: call.nth, set }), fill);
 }
 
 /** Ask for each parameter. What you answer is offered next time, also when the call fails. */

@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import { Question, callablesIn } from "../src/calls";
 import type { RecordedFunction, RecordedRun } from "../src/cli";
-import { Ask, BACK, askAll, askForCall, promptFor, recordedValues } from "../src/prompts";
+import { Ask, BACK, askAll, askForCall, askForChanges, callsOf, promptFor, questionsFrom, recordedValues } from "../src/prompts";
 
 const q = (name: string, value = ""): Question => ({ name, value, hint: "" });
 
@@ -84,5 +84,30 @@ describe("promptFor", () => {
     assert.deepStrictEqual(promptFor({ name: "n", value: "", default: "3", hint: "a recorded value" }),
       { prompt: "n: a recorded value. A Python expression.", placeholder: "empty for its default, 3" });
     assert.strictEqual(promptFor(q("n")).placeholder, "");
+  });
+});
+
+describe("starting from a test", () => {
+  const value = (repr: string) => ({ type: "x", repr });
+  const row = (fn: string, args: Record<string, { type: string; repr: string }>, raised: string | null = null) =>
+    ({ seq: 0, depth: 0, parent_seq: null, function: fn, args, ret: raised ? null : value("7"), raised });
+  const add = row("m.py:S.add", { self: value("<m.S object at 0x1>"), store: value("<m.Store object at 0x1>"), title: value("'a'") });
+  const run: RecordedRun = { test: "t::a", steps: 4, truncated: false, call_seq: 0, teardown_seq: null,
+    rows: [add, row("m.py:other", {}), row("m.py:S.add", { title: value("''") }, "ValueError: x"), row("m.py:S.add.<locals>.<lambda>", {})] };
+
+  it("lists the function's own calls, numbered as 'repomap call --nth' counts them", () => {
+    assert.deepStrictEqual(callsOf(run, "m.py:S.add").map(({ nth, label, description }) => [nth, label, description]),
+      [[1, "1. (store=<Store>, title='a')", "returned 7"], [2, "2. (title='')", "raised ValueError: x"]]);
+  });
+  it("asks for every argument but self, and says what is kept", () => {
+    assert.deepStrictEqual(questionsFrom(add).map(q => [q.name, q.value, q.keep]), [["store", "", "<Store>"], ["title", "'a'", "'a'"]]);
+    assert.strictEqual(promptFor(questionsFrom(add)[0]).placeholder, "empty to keep the test's own, <Store>");
+  });
+  it("sends only the values that were edited", async () => {
+    assert.deepStrictEqual(await askForChanges(add, 300, script("", "'b'").ask), ["title='b'"]);
+    assert.deepStrictEqual(await askForChanges(add, 300, script("", "'a'").ask), []);
+  });
+  it("sends nothing on Escape", async () => {
+    assert.strictEqual(await askForChanges(add, 300, script("", undefined).ask), undefined);
   });
 });
