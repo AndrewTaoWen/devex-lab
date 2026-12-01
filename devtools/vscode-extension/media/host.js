@@ -76,8 +76,12 @@
 
   // the editor's cursor moved into a function: show its first call here, switching to the shortest test that calls
   // it when the test shown doesn't
-  async function goTo(key, tests) {
-    if (!state.run || flow.current === key) return;
+  // a lens or hover link names the test to show (switchTest)
+  async function goTo(key, tests, switchTest) {
+    if (!state.tests) { await loadTests(); }
+    if (!state.run) return;
+    if (switchTest && tests && tests.length && state.test !== tests[0]) { await loadRun(tests[0]); flow.goTo(key); return; }
+    if (flow.current === key) return;
     const unitOf = RepomapFlow.util.unitOf;
     if (!state.run.rows.some(row => unitOf(row.function) === key)) {
       if (!tests || !tests.length) return;
@@ -89,7 +93,7 @@
   window.addEventListener("message", event => {
     const message = event.data;
     if (message.id && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); return; }
-    if (message.type === "goTo") { goTo(message.key, message.tests); return; }
+    if (message.type === "goTo") { goTo(message.key, message.tests, message.switchTest); return; }
     if (message.type === "reload") { state.tests = null; state.run = null; problem = ""; flow.reset(); render(); }
   });
 

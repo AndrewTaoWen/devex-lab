@@ -1,6 +1,6 @@
 # repomap for VS Code
 
-**Status: in progress.** The Flow panel and following the cursor work; CodeLens and hover values come next
+**Status: in progress.** The Flow panel, following the cursor, lenses and hover values work
 ([plan](https://claude.ai/artifact/CqFjAMVuVhKfzpyVVKyDdN)).
 
 A **Flow** panel next to the terminal follows one test's calls as boxes and arrows, with the values that went in and
@@ -12,6 +12,10 @@ came back, in your editor's own theme. It is the same view as `repomap serve`'s 
 - **Follow the cursor.** Put the cursor in a function and the panel jumps to its first call, in the test shown or,
   if that test never calls it, in the shortest recorded test that does. Turn it off with **repomap.followCursor**.
 - **Open the code.** Double-click a box to open that function at its first line ("the test" box opens the test).
+- **Lenses.** Above each function a recorded test calls: "3 tests run this" (pick one to follow) and "show flow"
+  (its first call in the shortest of them). Turn them off with **repomap.codeLens**.
+- **Hover values.** Hover a function's `def` line to see the values its first recorded call took and what came
+  back (or what it raised), with a link that shows that call in the panel.
 
 ## How it gets its data
 
