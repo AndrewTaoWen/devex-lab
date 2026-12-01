@@ -803,6 +803,50 @@ def ui_replay(test=None):
                 call_seq=run[2] if run else None, teardown_seq=run[3] if run else None)
 
 
+def flow_functions():
+    """Every function in the code graph that some recorded test calls, for editors: where it is in the repo
+    (path, first and last line) and the tests whose call order includes it, fewest calls first."""
+    from . import graph
+    if not graph.DB.exists():
+        return None
+    prefix = load()["prefix"]
+    db = graph.connect()
+    steps = dict(db.execute("SELECT test, steps FROM test_runs WHERE steps > 0"))
+    callers = {}
+    for test, function in db.execute("SELECT DISTINCT test, function FROM test_calls"):
+        if test in steps:
+            callers.setdefault(function, set()).add(test)
+    out = []
+    for key, file, start, end in db.execute("SELECT key, file, start, \"end\" FROM dots WHERE kind = 'function' "
+                                            "AND key NOT LIKE '%<locals>%' ORDER BY file, start"):
+        tests = sorted(callers.get(key, ()), key=lambda t: (steps[t], t))
+        if tests:
+            out.append(dict(key=key, path=prefix + file, start=start, end=end, tests=tests))
+    return out
+
+
+def flow(a):
+    """'repomap flow': the Flow view's data for editors. tests: recorded tests and their call counts; run TEST: that
+    test's calls in order with the values; functions: where each recorded function is and which tests call it."""
+    if a.action == "run" and not a.test:
+        sys.exit("repomap flow run needs a test, e.g. tests/test_app.py::test_add_task")
+    result = {"tests": ui_replay, "functions": flow_functions}.get(a.action, lambda: ui_replay(a.test))()
+    if result is None:
+        sys.exit("No code graph yet. Run 'repomap record', then 'repomap graph update'.")
+    if a.json:
+        print(json.dumps(result, separators=(",", ":")))
+    elif a.action == "tests":
+        for name, count, cut in result:
+            print(f"{count:5} calls  {name}{'  (cut at the cap)' if cut else ''}")
+    elif a.action == "functions":
+        for f in result:
+            print(f"{f['path']}:{f['start']}  {f['key'].split(':', 1)[1]}  in {len(f['tests'])} tests, e.g. {f['tests'][0]}")
+    else:
+        for row in result["rows"]:
+            phase = "setup " if result["call_seq"] is not None and row["seq"] < result["call_seq"] else ""
+            print(f"{row['seq'] + 1:4} {phase}{'  ' * row['depth']}{row['function'].split(':', 1)[1]}")
+
+
 def ui_replay_all():
     """Every test's replay for an exported page, or None when that would make the page too big."""
     tests = ui_replay()
@@ -948,6 +992,10 @@ def main():
     g.add_argument("--sort", choices=METRIC_SORTS, default="reach", help="metrics: order of the table")
     g.add_argument("--limit", type=int, default=30, help="metrics: rows shown in the table")
     g.add_argument("--json", action="store_true")
+    fl = sub.add_parser("flow", help="the Flow view's data for editors: recorded tests, one test's calls, functions")
+    fl.add_argument("action", choices=["tests", "run", "functions"])
+    fl.add_argument("test", nargs="?", default=None, help="run: the test to show")
+    fl.add_argument("--json", action="store_true")
     v = sub.add_parser("serve")
     v.add_argument("--port", type=int, default=8765)
     v.add_argument("--host", default="127.0.0.1")
@@ -966,6 +1014,8 @@ def main():
         refresh(a)
     elif a.cmd == "serve":
         serve(a)
+    elif a.cmd == "flow":
+        flow(a)
     elif a.cmd == "graph":
         {"update": graph_update, "show": graph_show, "metrics": graph_metrics, "landmarks": graph_landmarks,
          "groups": graph_groups}[a.action](a)
