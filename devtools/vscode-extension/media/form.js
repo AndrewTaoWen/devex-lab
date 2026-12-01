@@ -39,6 +39,8 @@
         t.calls = got.data || []; t.error = got.error || "";
         changed();
       },
+      /** The map moved to another test, e.g. after the cursor. The form goes along, unless a call is picked in it. */
+      follow(test) { return t.call ? Promise.resolve() : form.setTest(test); },
       /** The recording changed: the same test's calls, as they are now. What was typed stays, unless the call is gone. */
       async reload() {
         if (f.list) form.loadFunctions();
@@ -153,7 +155,7 @@
     const f = form.fn;
     if (!f.picked) return f.error ? answer(f) : "";
     if (form.folded) return answer(f);
-    const note = one => one.default !== undefined ? [`default ${one.default}`, one.hint].filter(Boolean).join(", ") : one.hint;
+    const note = one => [one.default !== undefined ? `default ${one.default}` : "", f.values[one.name] === one.value ? one.hint : ""].filter(Boolean).join(", ");
     return `<div class="formfields">${f.fields.map(one => field(one, f.values[one.name], one.default !== undefined ? one.default : "", note(one))).join("")}</div>` +
       `<div class="formrun"><button class="run" data-act="runFunction"${f.busy ? " disabled" : ""}>${f.busy ? "Running…" : "Run"}</button>` +
       `<input id="formtext" value="${esc(f.call)}" aria-label="The call to run" spellcheck="false" autocomplete="off">${answer(f)}</div>`;

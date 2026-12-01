@@ -55,7 +55,7 @@
   async function loadRun(test, quiet) {
     state.test = test; state.run = null; problem = ""; flow.reset();
     vscode.setState({test});
-    form.setTest(test);
+    form.follow(test);
     const answer = await ask("run", {test});
     if (answer.error) { showProblem(answer.error); return; }
     state.run = answer.data;
@@ -84,6 +84,7 @@
     active: () => document.visibilityState === "visible",
     functions: () => functions,
     source: async key => { const answer = await ask("source", {key, test: state.test}); return answer.error ? {error: answer.error} : answer.data; },
+    pickTest: test => { form.setTest(test); return loadRun(test); },
     testShown: () => form.test.test,
     open: (key, side) => vscode.postMessage({type: "open", key, test: state.test, side: Boolean(side)}),
     // which of the function's calls that is, as 'repomap call --nth' counts them; a run you started is not a test to
