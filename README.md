@@ -1,5 +1,7 @@
 # devex-lab: can an AI fix bugs before anyone finds them?
 
+> **Moved (2026-12-02):** futurebench, the harness and the experiments now live in [AndrewTaoWen/futurebench](https://github.com/AndrewTaoWen/futurebench), with their history. This repo is becoming the home of repomap.
+
 ## The big question
 
 Software keeps changing after it ships. People find bugs, report them, and someone fixes them, often months later. This project asks: **can an AI look at code today and fix the problems people will only discover later?**
@@ -27,7 +29,7 @@ This gives an automatic score with no human grading: the project's own future is
 
 ### futurebench: a reusable scoring tool
 
-We turned the whole check into a **reward benchmark** called [futurebench](reward-bench/futurebench/README.md), so any AI can be graded the same way. You ask it to prepare a task, the AI works on the old code inside a locked-down Docker container with no internet, and then futurebench scores the result. It has 12 projects so far. Scoring all 48 of our earlier attempts with it gives exactly the same results as before, which tells us it measures the same thing.
+We turned the whole check into a **reward benchmark** called [futurebench](https://github.com/AndrewTaoWen/futurebench/blob/main/futurebench/README.md), so any AI can be graded the same way. You ask it to prepare a task, the AI works on the old code inside a locked-down Docker container with no internet, and then futurebench scores the result. It has 12 projects so far. Scoring all 48 of our earlier attempts with it gives exactly the same results as before, which tells us it measures the same thing.
 
 ### repomap: run only the tests that matter
 
@@ -40,11 +42,11 @@ It installs with `pip`, and Claude (and other AI tools) can use it directly thro
 
 ## What I'm working on now
 
-- **Finishing futurebench.** It's built, with clearer command names and its own home in `reward-bench/`. Next: decide how to weigh the parts of the score, add a simple reference AI that runs the tasks end to end, and add more projects.
+- **Finishing futurebench.** It's built, with clearer command names, and now in [its own repo](https://github.com/AndrewTaoWen/futurebench). Next: decide how to weigh the parts of the score, add a simple reference AI that runs the tasks end to end, and add more projects.
 - **Shipping repomap as a package.** It installs with `pip` (`repomap` and `repomap-mcp` commands) and comes with an MCP server and a Claude Code plugin ([`devtools/ai-skill/`](devtools/ai-skill/README.md)). Next: pick a license, publish it to PyPI, then build the GitHub Action.
 - **Treating the code as a graph.** repomap now keeps a graph of which code calls which, built from what the tests actually ran, with a read-the-source guess for code no test touches. It also records the values passed between functions in each test. On werkzeug it picks the same tests as before but orders them so the first failing test shows up sooner (position 3 instead of 7). It is weaker at saying which other code a change affects: most effects travel through stored values, not calls. Next: arrows that follow values ([write-up](devtools/cli/README.md#the-code-graph-on-werkzeug)).
 - **Following a test's values in the editor.** repomap's Flow view draws one test's calls as boxes and arrows, with the values that went in and came back. It now looks like VS Code (square blocks, editor fonts, theme colours), and a VS Code extension puts it in a panel next to the terminal. The panel follows your cursor, and each recorded function gets a "3 tests run this · show flow" lens and a hover with its recorded values ([extension](devtools/vscode-extension/README.md)). You can also follow code no test reaches: call one function with values you choose (`repomap call`, or "run with values…" above any function in VS Code), or trace a whole Python script or command (`repomap trace -- CMD`). These runs sit next to the tests in the Flow view but never count as tests ([how](devtools/cli/README.md#your-own-calls-repomap-call)). Next: try it on a real project and decide what the panel shows for a diff.
-- **Done, and it didn't pan out:** feeding repomap's hints ("this input was never empty in any test") to the AI. A quick check showed those hints almost never point at the bugs people found later, so we stopped before running the AI ([write-up](reward-bench/experiments/06-gaps-ab/README.md)).
+- **Done, and it didn't pan out:** feeding repomap's hints ("this input was never empty in any test") to the AI. A quick check showed those hints almost never point at the bugs people found later, so we stopped before running the AI ([write-up](https://github.com/AndrewTaoWen/futurebench/blob/main/experiments/06-gaps-ab/README.md)).
 
 The full priority list is in [ROADMAP.md](ROADMAP.md).
 
@@ -59,18 +61,13 @@ The full priority list is in [ROADMAP.md](ROADMAP.md).
 ## Where things are
 
 ```
-reward-bench/
-  futurebench/      the scoring tool (prepare / score, Docker sandbox, 12 projects)
-  harness/          the original scripts: screen.py, blind.py, label.py, audit.py, replay.py, future_tests.sh
-  experiments/      01-pilot, 02-scale-up, 03-analysis, 04-ab-test, 05-replay (in the order they ran)
-  research/         survey of related benchmarks and training data
 devtools/
   cli/              the repomap package (record | impact | refresh | status | serve, MCP server, map page), plus mutbench.py and impact.py
   ai-skill/         Claude Code plugin: the repomap skill + MCP server config
   mcp-server/       docs for repomap-mcp, the tools any AI agent can call
   vscode-extension/ Flow panel, lenses and hover values in VS Code              (first version)
   github-action/    run only the affected tests on every PR                      (planned)
-tests/              tests for the harness's safety checks
+tests/              repo-level tests for repomap's tracer and snapshot
 ```
 
 ## Try it
@@ -85,16 +82,6 @@ repomap serve                       # a map and graph at http://localhost:8765
 # Claude Code: the repomap skill + MCP server as a plugin
 /plugin marketplace add AndrewTaoWen/devex-lab
 /plugin install repomap@devex-lab
-
-# futurebench: prepare one task, let an AI work on ./ws, then score it (needs Docker)
-pip install -e reward-bench/futurebench
-futurebench prepare tinydb ./ws && futurebench score ./ws
-
-# the original scripts: find a project's failing future tests, then run and score AI attempts
-python reward-bench/harness/screen.py --help
-python reward-bench/harness/blind.py --help
 ```
 
 Live pages (private until shared): [Werkzeug Repo Map](https://claude.ai/artifact/RVd9ak5h1iP4Zhkck5CoPc), [Werkzeug Change Impact](https://claude.ai/artifact/9AEvdA1qQ2EcVkbdqfVmjq), [Shopkit Impact Examples](https://claude.ai/artifact/5QMS2QWpJhtr9LEPttiyeG).
-
-These scripts run tests and setup code from the projects they download, on purpose. Read [SECURITY-SETUP.md](SECURITY-SETUP.md) before running them.
