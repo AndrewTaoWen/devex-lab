@@ -98,10 +98,20 @@ def module(key):
     return re.sub(r"(/__init__)?\.py$", "", key.split(":", 1)[0]).replace("/", ".")
 
 
+def package_prefix(package):
+    """The folder that holds the package, as it starts every recorded path: 'src/' for src/pkg, and '' for a package
+    at the top of the repo (Path('pkg').parent is '.', and './' would not match paths like 'pkg/x.py')."""
+    parent = Path(package).parent.as_posix()
+    return "" if parent == "." else parent + "/"
+
+
 def load():
     if not MEM.exists():
         sys.exit("No memory yet. Run: repomap record")
-    return json.loads(MEM.read_text())
+    m = json.loads(MEM.read_text())
+    if m.get("prefix") == "./":  # recorded before package_prefix: a top-level package
+        m["prefix"] = ""
+    return m
 
 
 def save(m):
@@ -210,7 +220,7 @@ def record(a):
         raw = trace(m, [a.tests], Path(td) / "map.json")
     if getattr(a, "keep", False):  # replacing a recording that works: only by one that ran
         check_ran(raw)
-    m.update(prefix=str(Path(m["package"]).parent) + "/", tests_map=raw["tests"], functions=raw["functions"],
+    m.update(prefix=package_prefix(m["package"]), tests_map=raw["tests"], functions=raw["functions"],
              edges=raw["edges"], hashes={f: file_hash(f) for f in package_files(m)}, recorded=time.time())
     m.update(full_commit=m["commit"], full_recorded=m["recorded"])  # the graph's recompute rules count from here
     save(m)
