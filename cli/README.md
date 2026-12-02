@@ -16,11 +16,11 @@ The viewer is [Werkzeug Change Impact](https://claude.ai/artifact/9AEvdA1qQ2EcVk
 ## Install
 
 ```
-pip install "./devtools/cli[mcp]"     # `repomap` and `repomap-mcp` commands; drop [mcp] for the CLI only
-python devtools/cli/repomap.py ...    # or run it from the checkout without installing
+pip install "./cli[mcp]"     # `repomap` and `repomap-mcp` commands; drop [mcp] for the CLI only
+python cli/repomap.py ...    # or run it from the checkout without installing
 ```
 
-The package is pure Python with no dependencies besides the optional MCP SDK. The tests you trace run in the repo's own interpreter (its `.venv` if it has one, or `--python`), which needs pytest and Python 3.12+. Every command takes `--json`. See [`../mcp-server/`](../mcp-server/README.md) for the MCP tools and [`../ai-skill/`](../ai-skill/README.md) for the Claude Code plugin.
+The package is pure Python with no dependencies besides the optional MCP SDK. The tests you trace run in the repo's own interpreter (its `.venv` if it has one, or `--python`), which needs pytest and Python 3.12+. Every command takes `--json`. See [`docs/mcp-server.md`](../docs/mcp-server.md) for the MCP tools and [`claude-plugin/`](../claude-plugin/README.md) for the Claude Code plugin.
 
 ## Everyday use: `repomap`
 
@@ -311,7 +311,7 @@ Programs that aren't Python can't be traced.
   - `ui.html`: the page `serve` shows.
   - `_plugin/repomap_trace.py`: the pytest plugin (`-p repomap_trace`, with `REPOMAP_ROOT`, `REPOMAP_OUT` and optional `REPOMAP_EDGES=1`). Only this directory goes on the traced interpreter's path.
 - `repomap.py`, `query.py`: run the package from the checkout without installing it.
-- `tests/`: CLI, graph, page and MCP server tests on the shopkit example (`python -m pytest devtools/cli/tests`). `tests/page_check.js` drives the page in a headless browser and is skipped when node and Playwright aren't installed.
+- `tests/`: CLI, graph, page and MCP server tests on the shopkit example (`python -m pytest cli/tests`). `tests/page_check.js` drives the page in a headless browser and is skipped when node and Playwright aren't installed.
 - `werkzeug/readable-check.md`: the five-question check for the readable views.
 - `mutbench.py`: the mutation benchmark; `werkzeug/mutbench.json` and `werkzeug/mutbench-score.txt`: its faults, broken tests and scores.
 - `graphbench.py`: scorecard for `impact --graph`: injects faults, re-traces with values to find which functions really behaved differently, and scores the graph's downstream list and test ranking against that.

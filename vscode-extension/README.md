@@ -5,7 +5,7 @@ view for the current diff, "run affected tests", and a Marketplace release (inst
 
 A **Flow** panel next to the terminal follows one test's calls as boxes and arrows, with the values that went in and
 came back, in your editor's own theme. It is the same view as `repomap serve`'s Flow page (both load
-`devtools/cli/src/repomap/static/flow.js`).
+`cli/src/repomap/static/flow.js`).
 
 ## Panel and editor lead each other
 
@@ -50,10 +50,10 @@ When `.repomap/graph.db` or `.repomap/runs.json` changes (after `repomap record`
 
 ## Try it
 
-1. Record a project once: `repomap record`, then `repomap graph update` (see `devtools/cli/README.md`).
+1. Record a project once: `repomap record`, then `repomap graph update` (see `cli/README.md`).
 2. Build and install the extension:
    ```
-   cd devtools/vscode-extension
+   cd vscode-extension
    npm install
    npm run package          # makes repomap-0.1.0.vsix
    code --install-extension repomap-0.1.0.vsix
@@ -69,7 +69,7 @@ If repomap isn't on your `PATH`, set **repomap.command**, e.g. `python -m repoma
 
 `npm test` copies the shared Flow files into `media/`, compiles, and runs the unit tests (the CLI runner and the
 panel page). `media/flow.js`, `media/flow.css` and `media/d3.min.js` are copies: edit them in
-`devtools/cli/src/repomap/static/`.
+`cli/src/repomap/static/`.
 
 ## Without tests
 

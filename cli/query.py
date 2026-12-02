@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run repomap's query from a checkout: python devtools/cli/query.py MAP fn|callers|tests|gaps [ARG] [--json]
+"""Run repomap's query from a checkout: python cli/query.py MAP fn|callers|tests|gaps [ARG] [--json]
 
 Installed, the same thing is `repomap query KIND [ARG]` (it reads .repomap/memory.json).
 """

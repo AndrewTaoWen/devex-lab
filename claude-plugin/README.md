@@ -3,14 +3,14 @@
 **Status: v0.1.** This folder is a Claude Code plugin. It bundles:
 
 - [`skills/repomap/SKILL.md`](skills/repomap/SKILL.md): tells the agent to check impact before editing a function, run only the selected tests after, refresh the memory, and look at value gaps when hardening.
-- [`.mcp.json`](.mcp.json): starts `repomap-mcp`, the [MCP server](../mcp-server/README.md), so the skill gets JSON tools instead of parsing CLI text. Without the server, the skill falls back to the `repomap` CLI.
+- [`.mcp.json`](.mcp.json): starts `repomap-mcp`, the [MCP server](../docs/mcp-server.md), so the skill gets JSON tools instead of parsing CLI text. Without the server, the skill falls back to the `repomap` CLI.
 
 ## Install
 
 The plugin starts the `repomap-mcp` command, so install the package first, into any environment on your `PATH` (it doesn't need to be the project's environment):
 
 ```
-pip install "repomap[mcp] @ git+https://github.com/AndrewTaoWen/devex-lab#subdirectory=devtools/cli"
+pip install "repomap[mcp] @ git+https://github.com/AndrewTaoWen/devex-lab#subdirectory=cli"
 # once it is on PyPI:  pip install "repomap[mcp]"   or   pipx install "repomap[mcp]"
 ```
 
@@ -21,7 +21,7 @@ Then, in Claude Code:
 /plugin install repomap@devex-lab
 ```
 
-For local development, `claude --plugin-dir devtools/ai-skill` loads it straight from this checkout.
+For local development, `claude --plugin-dir claude-plugin` loads it straight from this checkout.
 
 The first time in a repo, the agent calls `record` (one traced run of the suite). Tests run with the repo's `.venv` interpreter if it has one, otherwise pass `python` to `record`.
 
@@ -36,5 +36,5 @@ Agents edit code without knowing who depends on it, then either run the whole su
 
 ## To do
 
-- Measure it: the A/B in [ROADMAP.md](../../ROADMAP.md) item 2 uses this skill as the treatment arm.
+- Measure it: the A/B in [ROADMAP.md](../ROADMAP.md) item 2 uses this skill as the treatment arm.
 - Publish `repomap` to PyPI so the install is one line.

@@ -1,5 +1,5 @@
 // Runs the repomap CLI and reads its JSON. The extension keeps no server: each question is one short CLI run
-// against the recording in .repomap/ (see 'repomap flow' in devtools/cli/README.md).
+// against the recording in .repomap/ (see 'repomap flow' in cli/README.md).
 import { execFile } from "child_process";
 
 /** One recorded test: [name, number of calls, whether recording stopped at the cap]. */

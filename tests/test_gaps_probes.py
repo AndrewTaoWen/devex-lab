@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "devtools" / "cli"
+CLI = ROOT / "cli"
 PKG = CLI / "src" / "repomap"
 sys.path.insert(0, str(PKG / "_plugin"))
 sys.path.insert(0, str(PKG))

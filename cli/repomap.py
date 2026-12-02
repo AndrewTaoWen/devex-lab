@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Run repomap from a checkout without installing it: python devtools/cli/repomap.py ...
+"""Run repomap from a checkout without installing it: python cli/repomap.py ...
 
-Same as the `repomap` command that `pip install ./devtools/cli` puts on your path.
+Same as the `repomap` command that `pip install ./cli` puts on your path.
 """
 import sys
 from pathlib import Path

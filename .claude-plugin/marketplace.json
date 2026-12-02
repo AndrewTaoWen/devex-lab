@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "repomap",
-      "source": "./devtools/ai-skill",
+      "source": "./claude-plugin",
       "description": "Change impact for Python repos: see what an edit reaches and run only the tests it touches."
     }
   ]

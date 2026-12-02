@@ -3,11 +3,11 @@
 **Status: v0.1.** `repomap-mcp` exposes the repomap memory as MCP tools, so any agent (Claude Code, IDE assistants) gets change impact without shelling out and parsing text. The code is [`cli/src/repomap/mcp_server.py`](../cli/src/repomap/mcp_server.py), part of the `repomap` package.
 
 ```
-pip install "./devtools/cli[mcp]"        # from this repo; PyPI: pip install "repomap[mcp]"
+pip install "./cli[mcp]"        # from this repo; PyPI: pip install "repomap[mcp]"
 repomap-mcp [--root DIR]                 # stdio; root defaults to $REPOMAP_ROOT_DIR, $CLAUDE_PROJECT_DIR, then cwd
 ```
 
-To add it to Claude Code without the plugin: `claude mcp add repomap -- repomap-mcp`. The [Claude Code plugin](../ai-skill/README.md) bundles it with the skill.
+To add it to Claude Code without the plugin: `claude mcp add repomap -- repomap-mcp`. The [Claude Code plugin](../claude-plugin/README.md) bundles it with the skill.
 
 ## Tools
 

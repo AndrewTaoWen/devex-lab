@@ -19,7 +19,7 @@ On werkzeug's real history, selection by changed function caught every result-ch
 ## Inputs (draft)
 
 ```yaml
-- uses: andrewtaowen/repo-lifetime-sim/devtools/github-action@main
+- uses: AndrewTaoWen/devex-lab/github-action@main
   with:
     package: src/mypkg
     python: "3.12"

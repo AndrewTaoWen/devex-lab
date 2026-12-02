@@ -1,6 +1,6 @@
 // Copies the Flow view's shared files from the repomap package into media/, so the panel draws exactly what the
 // browser page draws. media/flow.js, media/flow.css and media/d3.min.js are generated: edit them in
-// devtools/cli/src/repomap/static/ instead.
+// cli/src/repomap/static/ instead.
 const fs = require("fs");
 const path = require("path");
 
