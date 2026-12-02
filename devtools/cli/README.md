@@ -324,7 +324,6 @@ Programs that aren't Python can't be traced.
 
 ## Next
 
-- **A/B on hardening.** Give agents `query.py` (the gaps and value summaries) on the held-out repos and score them with future tests, as in [`reward-bench/experiments/04-ab-test/`](../../reward-bench/experiments/04-ab-test/README.md).
 - **Pieces by clustering.** Coupling groups now cluster by calls. Still to check: whether later upstream commits stay inside one group, and whether "changes together" groups (from git) would fit better.
 - **More readable views.** These are planned as later stacks: the path between two functions, a change shown on the readable layout, a reading order for a first week, and views for reviewers and agents.
 - **Patch impact for agents.** Show an agent's own patch in the viewer before it commits, so a reviewer sees what it reaches.
