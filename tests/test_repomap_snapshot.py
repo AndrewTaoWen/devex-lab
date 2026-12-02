@@ -2,11 +2,11 @@
 import importlib.util, subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1] / "devtools" / "cli"
+ROOT = Path(__file__).resolve().parents[1] / "cli"
 
 
 def load_cli():
-    # the CLI lives at devtools/cli/repomap.py, or at src/repomap/cli.py once packaged
+    # the CLI lives at cli/repomap.py, or at src/repomap/cli.py once packaged
     path = next(p for p in (ROOT / "src" / "repomap" / "cli.py", ROOT / "repomap.py") if p.exists())
     spec = importlib.util.spec_from_file_location("repomap_cli_under_test", path)
     mod = importlib.util.module_from_spec(spec)
