@@ -138,9 +138,12 @@ class Recorder:
         self.phase_seq = {"call": None, "teardown": None}  # row where the test body and teardown begin
 
     def is_mine(self, code):
-        r = self.mine.get(code)
+        # keyed by file too: code objects compare by their contents, not their file, so an empty __init__.py in
+        # another library equals the package's own and would otherwise be counted as the package's
+        where = (code.co_filename, code)
+        r = self.mine.get(where)
         if r is None:
-            r = self.mine[code] = code.co_filename.startswith(ROOT)
+            r = self.mine[where] = code.co_filename.startswith(ROOT)
         return r
 
     def key(self, code):
