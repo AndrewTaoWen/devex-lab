@@ -1,70 +1,87 @@
-# devex-lab: can an AI fix bugs before anyone finds them?
-
-> **Moved (2026-12-02):** futurebench, the harness and the experiments now live in [AndrewTaoWen/futurebench](https://github.com/AndrewTaoWen/futurebench), with their history. This repo is becoming the home of repomap.
+# repomap: see what your code does when it runs
 
 ## The big question
 
-Software keeps changing after it ships. People find bugs, report them, and someone fixes them, often months later. This project asks: **can an AI look at code today and fix the problems people will only discover later?**
+When you open code you didn't write, you can read it, but you can't see it run. Which tests use this function? What values did it actually get, and what did it give back? If I change it, what else is affected, and which tests should I run? Today you answer those by reading a lot of code or by running the whole test suite.
 
-## How we test it
+**repomap answers them by watching your tests run once.** Then it shows you what it saw, right next to your code in VS Code, or on a page in your browser that runs on your own computer.
 
-We can't see the future, but we can look at the past.
+## How it works
 
-1. Take a real open-source project and roll it back to how it looked on a fixed date (2026-06-01, the AI model's knowledge cutoff, so the AI can't have seen anything that came after).
-2. Give the AI that old code and ask it to make the code better. It gets no hints about what went wrong later.
-3. Check its work against the tests the real project added *after* that date. Those tests were written because people found problems. If the AI's version already passes them, the AI fixed real bugs ahead of time.
+1. **Record once.** You run `repomap record` in a Python project. It runs the project's tests and watches them. For each test it saves which lines ran, which function called which and in what order, and the values that went in and came back. Nothing is sent anywhere: it all goes into a `.repomap/` folder in the project.
+2. **Look at it where you work.** Open the project in VS Code, or run `repomap serve` and open the link it prints.
+3. **Keep it fresh.** After you edit code, `repomap refresh` re-runs only the tests that touch the files you changed. VS Code can do this each time you save.
 
-This gives an automatic score with no human grading: the project's own future is the answer key.
+A real example, from the small Flask to-do app that comes with repomap: a test fills in the "new task" form with the title `"  Buy   milk "`. In the Flow view you follow that request call by call. The route hands the form to `read_task_form`, which calls `clean_title` with `"  Buy   milk "` and gets back `"Buy milk"`. Then the store saves the task and the page is drawn. Each box is a function, and each arrow shows the values passed in and returned.
+
+## What you can do with it
+
+### In VS Code
+
+The extension adds a **Flow** panel next to the terminal, in your editor's own theme and fonts.
+
+- **The panel follows your cursor.** Put the cursor in a function and the panel jumps to the first time a test called it, with the values it got.
+- **Lenses above each function.** "3 tests run this" lets you pick a test to follow, and "show flow" jumps straight to one.
+- **Hover a function** to see the values its first recorded call took and what came back, or the error it raised.
+- **Run a function with your own values.** "run with values…" above any function, tested or not, asks for its inputs, runs it, and shows every call along the way. You can also start from a real test's call and change one value. These runs never count as tests.
+- **Refresh on save.** When you switch it on, it re-runs only the tests your edit affects, a second after you save.
+
+It runs the repomap command when it needs an answer, so nothing stays running in the background.
+
+### In your browser: `repomap serve`
+
+`repomap serve` starts a page on your own computer (localhost). It only reads what was recorded, so it opens instantly.
+
+- **Flow:** the same view as the VS Code panel. Pick a test and press Play to step through its calls, with whole values shown one argument per line. The main path (route, view, form, store, page) is drawn bold, and small helpers are drawn light.
+- **Overview:** every function as a square, laid out by folder and file. The squares stay in place as the code changes, so you learn where things are. You can light up untested code, the most important functions, or the parts that change often.
+- **Neighborhood:** click a function to see what calls it and what it calls.
+- **Test replay:** watch a test's calls light up on the map in the order they ran.
+- **Change:** your uncommitted edits in the middle, the tests that run them on the left, and the code that calls them on the right, with a ready-to-copy command that runs just those tests.
 
 ## What we learned
 
-- **The AI fixed about a third of the future bugs.** Across 8 projects with 3 tries each, it fixed 26% of the future tests that failed on the old code, and about a third of the ones that were about bugs. Across all 24 tries, it broke something that used to work only 3 times.
-- **It fixed none of the future new features.** That makes sense: nobody can guess what a project will decide to add.
-- **Most of its changes were real improvements.** We checked 134 of its fixes by hand: 84% fixed a real bug, and 56% of all its fixes are bugs the real projects *still haven't fixed*. So the score undercounts how much it helps.
-- **It misses whole kinds of bugs, not random ones.** It's good at bugs about saved state and caching, and weak at output formatting, project-specific rules, empty inputs and speed.
-- **A better prompt helped.** Telling it to look for the kinds of bugs it usually misses raised the number of distinct future bugs it caught from 15 to 21 (out of 60) on projects it had never been tested on, without breaking anything.
-- **Its changes rarely get in the way.** When we replayed the real project's later changes on top of the AI's version, only 15% of the pairs clashed.
+- **It picks the right tests.** On werkzeug, a popular Python web library, it found all 85 tests whose results changed across 54 real commits, while running only 24% of the test suite.
+- **It catches planted bugs with a tiny slice of the tests.** We planted 200 small bugs on purpose. It caught all 171 that any test could catch, usually by running 6 of werkzeug's 1,003 tests (about 0.6%).
+- **People find functions fast in the Flow view.** In a five-question check on the to-do app, every "which function does this" question was answered correctly in about 2 minutes or less. The main problem was that values were cut off too short, which hid an error message and most of a list. Values are now kept up to 300 characters and shown whole.
+- **It is weaker at saying what else a change affects.** On werkzeug, only 5% of the functions a planted bug really changes are callers of the changed code, which is the direction repomap follows today. Most effects travel through values that are saved and read later. Arrows that follow values are on the roadmap.
+- **It is not a bug finder.** Its notes on untested inputs ("this was never empty in any test") almost never pointed at the bugs people reported later. So it is for showing what code does, not for guessing where bugs are.
 
-## What we built
+## Other ways to use it
 
-### futurebench: a reusable scoring tool
+- **Command line.** Every view's data is also a command, such as `repomap impact` (what your change reaches and which tests to run) or `repomap flow run TEST`. Add `--json` to any command.
+- **AI coding tools.** An MCP server (a standard way for AI tools to call other programs) gives the same answers to Claude Code and other agents. A Claude Code plugin teaches the agent to check impact before an edit and run only the affected tests after.
+- **GitHub (planned).** A GitHub Action that runs only the affected tests on each pull request.
 
-We turned the whole check into a **reward benchmark** called [futurebench](https://github.com/AndrewTaoWen/futurebench/blob/main/futurebench/README.md), so any AI can be graded the same way. You ask it to prepare a task, the AI works on the old code inside a locked-down Docker container with no internet, and then futurebench scores the result. It has 12 projects so far. Scoring all 48 of our earlier attempts with it gives exactly the same results as before, which tells us it measures the same thing.
+## Where this started
 
-### repomap: run only the tests that matter
-
-Along the way we built **repomap**. It watches your test suite run once and remembers which tests touch which lines of code. After that, when you change something, it tells you which tests actually matter, so you run a small slice of your tests instead of all of them.
-
-- On werkzeug (a popular Python web library), it picked out every one of the 85 tests affected by 54 real changes while running only 24% of the tests.
-- When we planted 200 small bugs on purpose, it caught every one that any test could catch (171 of 171), usually by running just 6 of the 1,003 tests (about 0.6%).
-
-It installs with `pip`, and Claude (and other AI tools) can use it directly through its MCP server and Claude Code plugin.
+repomap began as a side tool in an experiment called **futurebench**. It asked whether an AI can fix bugs before anyone reports them, by checking the AI's work against tests a project added later. That benchmark, its scripts and its experiments now live in their own repo, [AndrewTaoWen/futurebench](https://github.com/AndrewTaoWen/futurebench), with their history.
 
 ## What I'm working on now
 
-- **Finishing futurebench.** It's built, with clearer command names, and now in [its own repo](https://github.com/AndrewTaoWen/futurebench). Next: decide how to weigh the parts of the score, add a simple reference AI that runs the tasks end to end, and add more projects.
-- **Shipping repomap as a package.** It installs with `pip` (`repomap` and `repomap-mcp` commands) and comes with an MCP server and a Claude Code plugin ([`claude-plugin/`](claude-plugin/README.md)). Next: pick a license, publish it to PyPI, then build the GitHub Action.
-- **Treating the code as a graph.** repomap now keeps a graph of which code calls which, built from what the tests actually ran, with a read-the-source guess for code no test touches. It also records the values passed between functions in each test. On werkzeug it picks the same tests as before but orders them so the first failing test shows up sooner (position 3 instead of 7). It is weaker at saying which other code a change affects: most effects travel through stored values, not calls. Next: arrows that follow values ([write-up](cli/README.md#the-code-graph-on-werkzeug)).
-- **Following a test's values in the editor.** repomap's Flow view draws one test's calls as boxes and arrows, with the values that went in and came back. It now looks like VS Code (square blocks, editor fonts, theme colours), and a VS Code extension puts it in a panel next to the terminal. The panel follows your cursor, and each recorded function gets a "3 tests run this · show flow" lens and a hover with its recorded values ([extension](vscode-extension/README.md)). You can also follow code no test reaches: call one function with values you choose (`repomap call`, or "run with values…" above any function in VS Code), or trace a whole Python script or command (`repomap trace -- CMD`). These runs sit next to the tests in the Flow view but never count as tests ([how](cli/README.md#your-own-calls-repomap-call)). Next: try it on a real project and decide what the panel shows for a diff.
-- **Done, and it didn't pan out:** feeding repomap's hints ("this input was never empty in any test") to the AI. A quick check showed those hints almost never point at the bugs people found later, so we stopped before running the AI ([write-up](https://github.com/AndrewTaoWen/futurebench/blob/main/experiments/06-gaps-ab/README.md)).
+- **Trying the VS Code extension on a real project.** The first version is built and its 121 unit tests pass, but it hasn't been used day to day in real VS Code yet. Next in the panel: the impact of the change you're making right now, and a "run the affected tests" button.
+- **Making the local web view easier to learn.** A short "how to read this" line with a worked example in the panel, and checking whether the views help an AI agent more than plain code search.
+- **JavaScript and TypeScript support.** Being planned now, so repomap can record JS/TS projects too.
+- **Shipping it.** Pick a license, then publish the `repomap` package to PyPI and the extension to the VS Code Marketplace.
 
 The full priority list is in [ROADMAP.md](ROADMAP.md).
 
 ## Words you'll see
 
-- **Snapshot:** a project rolled back to how it looked on 2026-06-01.
-- **Future tests:** tests the real project added after that date.
-- **Hardening:** asking the AI to improve the snapshot without telling it what goes wrong later.
-- **Regression:** something that worked before and broke after the AI's change.
-- **Reward benchmark:** a fixed set of tasks plus an automatic score, so different AIs can be compared fairly.
+- **Recording:** what repomap saved while watching your tests once, kept in `.repomap/`.
+- **Flow:** one test's calls drawn as boxes and arrows, with the values passed between them.
+- **Impact:** the code and tests a change reaches.
+- **Lens:** a small clickable line VS Code shows above a function.
+- **MCP server:** a program AI coding tools can call to ask repomap questions directly.
 
 ## Where things are
 
 ```
-vscode-extension/   Flow panel, lenses and hover values in VS Code              (first version)
-cli/                the repomap package (record | impact | refresh | status | serve, MCP server, map page), plus mutbench.py and impact.py
-claude-plugin/      Claude Code plugin: the repomap skill + MCP server config
-github-action/      run only the affected tests on every PR                      (planned)
+vscode-extension/   the VS Code extension: Flow panel, lenses, hover values, run with values
+cli/                the repomap Python package: record, impact, refresh, serve (the browser page), flow, call, trace,
+                    the MCP server, and the accuracy checks (mutbench.py, impact.py, graphbench.py)
+  examples/         shopkit and taskboard, small projects to try it on
+claude-plugin/      Claude Code plugin: the repomap skill and MCP server config
+github-action/      run only the affected tests on every PR (planned)
 docs/               how the pieces fit, and the MCP server's tools
 tests/              repo-level tests for repomap's tracer and snapshot
 ```
@@ -72,11 +89,17 @@ tests/              repo-level tests for repomap's tracer and snapshot
 ## Try it
 
 ```
-# repomap: install, watch your tests once, then ask what a change affects
-pip install "./cli[mcp]"   # or run python cli/repomap.py without installing
+# install, record a project's tests once, then look
+pip install "./cli[mcp]"            # or run python cli/repomap.py without installing
+cd path/to/your/project
 repomap record --package src/mypkg
-repomap impact                      # your uncommitted changes
-repomap serve                       # a map and graph at http://localhost:8765
+repomap graph update                # builds the code graph the Flow and Graph views use
+repomap serve                       # the browser page at http://localhost:8765
+repomap impact                      # your uncommitted changes, on the command line
+
+# VS Code: build and install the extension (needs VS Code 1.94+)
+cd vscode-extension && npm install && npm run package
+code --install-extension repomap-0.1.0.vsix
 
 # Claude Code: the repomap skill + MCP server as a plugin
 /plugin marketplace add AndrewTaoWen/devex-lab
@@ -84,3 +107,5 @@ repomap serve                       # a map and graph at http://localhost:8765
 ```
 
 Live pages (private until shared): [Werkzeug Repo Map](https://claude.ai/artifact/RVd9ak5h1iP4Zhkck5CoPc), [Werkzeug Change Impact](https://claude.ai/artifact/9AEvdA1qQ2EcVkbdqfVmjq), [Shopkit Impact Examples](https://claude.ai/artifact/5QMS2QWpJhtr9LEPttiyeG).
+
+Recordings keep real values from your tests, which can include secrets from test fixtures. `.repomap/` is local data: keep it out of git, and use `repomap record --no-values` on suites with real credentials.
